@@ -105,3 +105,4 @@ server/prisma/migrations/
 
 # MCP server logs
 mcp-servers/*.log
+.vercel
