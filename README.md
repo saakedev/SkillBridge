@@ -1,6 +1,6 @@
 # SkillBridge
 
-[SkillBridge V2](https://saake.dev/lab/skillbridge/) lets you paste job requirements and résumé excerpts, review shared wording, and choose which passages to attach. Download a plain-text prep sheet with your selected evidence and unanswered requirements. The pasted text stays in your browser. Browse the [V2 source](./v2/).
+[SkillBridge V2](https://saake.dev/lab/skillbridge/) — Build an interview prep packet from pasted job requirements and résumé excerpts. Attach verbatim evidence, identify gaps, and use practice questions and follow-ups to write your own answer notes. Download the packet as text or print it to PDF. Drafts stay in the current browser tab. Browse the [V2 source](./v2/).
 
 ## V2 quickstart
 

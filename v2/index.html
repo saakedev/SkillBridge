@@ -6,77 +6,147 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="light">
-  <title>Evidence sheet · SkillBridge</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20x='5'%20y='3'%20width='22'%20height='26'%20rx='2'%20fill='%23fffcf5'%20stroke='%23282723'%20stroke-width='2'/%3E%3Cpath%20d='M10%2010h12m-12%205h9'%20stroke='%23282723'%20stroke-width='2'%20stroke-linecap='round'/%3E%3Cpath%20d='m10%2023%2012-3'%20stroke='%23bd5142'%20stroke-width='2.5'%20stroke-linecap='round'/%3E%3C/svg%3E">
+  <title>SkillBridge · Interview prep</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20rx='6'%20fill='%23133230'/%3E%3Cpath%20d='M8%2023V9h7v14m3-7h6v7'%20fill='none'%20stroke='%23d9f78d'%20stroke-width='2.5'%20stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="./style.css">
   <script src="./app.js" defer></script>
 </head>
 <body>
-  <a class="skip-link" href="#main">Skip to evidence sheet</a>
+  <a class="skip-link" href="#main">Skip to workspace</a>
   <header class="masthead">
-    <div class="wrap masthead-inner">
-      <nav aria-label="Lab navigation">
-        <a href="../" aria-label="Back to Lab"><span class="icon icon-back" aria-hidden="true"></span> Lab</a>
-        <span class="masthead-divider" aria-hidden="true"></span>
-        <span class="brand">SkillBridge</span>
-      </nav>
-      <span class="local-label"><span class="local-dot" aria-hidden="true"></span> Local to this tab</span>
+    <div class="wrap">
+      <div class="topline">
+        <div class="identity">
+          <a href="https://saake.dev/lab/" aria-label="Back to Lab">Lab</a>
+          <span class="brand">SkillBridge</span>
+        </div>
+        <span class="privacy">Local to this tab</span>
+      </div>
+      <div class="intro">
+        <div>
+          <h1>Interview prep</h1>
+          <p>Find a real example for each requirement. Then practice telling the story.</p>
+        </div>
+        <nav class="views" aria-label="Workspace views">
+          <button type="button" class="view" id="workbench-tab" aria-pressed="true" aria-controls="workbench">Workbench</button>
+          <button type="button" class="view" id="sources-tab" aria-pressed="false" aria-controls="sources">Job &amp; résumé</button>
+          <button type="button" class="view" id="packet-tab" aria-pressed="false" aria-controls="packet">Prep packet</button>
+        </nav>
+      </div>
     </div>
   </header>
 
-  <main id="main" class="wrap">
-    <header class="intro">
-      <div>
-        <h1>Evidence <span class="pencil-word">sheet</span></h1>
-        <p>Pair job requirements with passages from your résumé.</p>
-        <a class="jump-link" href="#sheet-title">Go to the evidence sheet</a>
+  <main id="main" class="wrap content" tabindex="-1">
+    <section class="source-panel" id="sources" aria-labelledby="sources-title" hidden>
+      <div class="panel-header">
+        <div>
+          <h2 id="sources-title">Job &amp; résumé</h2>
+          <p>Your edits update the queue as you type.</p>
+        </div>
+        <button type="button" class="button primary" id="review">Review evidence</button>
       </div>
-      <p class="margin-note"><strong>In the margin</strong> Highlights show exact phrases or whole words. You decide what supports each requirement.</p>
-    </header>
-
-    <div class="workspace">
-      <section class="sources" aria-labelledby="sources-title">
-        <div class="section-heading">
-          <h2 id="sources-title">Source text</h2>
-          <span class="example-label" id="example-label" hidden>Synthetic example</span>
+      <div class="source-fields">
+        <div>
+          <label for="requirements">Job posting</label>
+          <p id="job-help" class="help">Paste the requirements section or a list of criteria.</p>
+          <textarea id="requirements" rows="7" aria-describedby="job-help" autocomplete="off" autocapitalize="off" spellcheck="false" dir="auto" placeholder="Paste job criteria here"></textarea>
         </div>
-
-        <div class="source-field">
-          <label for="requirements">Job requirements</label>
-          <p id="requirements-help" class="field-help">One requirement per line.</p>
-          <textarea id="requirements" rows="4" aria-describedby="requirements-help" autocomplete="off" autocapitalize="off" spellcheck="false" dir="auto" placeholder="Paste the requirements here"></textarea>
-        </div>
-        <div class="source-field">
+        <div>
           <label for="resume">Résumé excerpts</label>
-          <p id="resume-help" class="field-help">Separate passages with a blank line.</p>
-          <textarea id="resume" rows="9" aria-describedby="resume-help" autocomplete="off" autocapitalize="off" spellcheck="false" dir="auto" placeholder="Paste the passages you want to use"></textarea>
+          <p id="resume-help" class="help">Use bullets or a blank line between passages.</p>
+          <textarea id="resume" rows="7" aria-describedby="resume-help" autocomplete="off" autocapitalize="off" spellcheck="false" dir="auto" placeholder="Paste the experience you want to practice"></textarea>
         </div>
-        <div class="source-actions">
-          <button type="button" class="text-button" id="load-example">Load example</button>
-          <button type="button" class="text-button" id="clear-inputs">Clear inputs</button>
-        </div>
-      </section>
+      </div>
+      <div class="source-actions">
+        <button type="button" class="text-button" id="load-example">Reload sample</button>
+        <button type="button" class="text-button" id="clear">Start blank</button>
+      </div>
+    </section>
 
-      <section class="sheet" aria-labelledby="sheet-title">
-        <div class="sheet-heading">
+    <div id="workbench" class="workbench">
+      <aside class="queue" aria-labelledby="queue-title">
+        <div class="queue-head">
           <div>
-            <h2 id="sheet-title" tabindex="-1">Requirement by requirement</h2>
-            <p id="tally" class="tally"></p>
+            <h2 id="queue-title">Requirements</h2>
+            <p id="progress" class="progress"></p>
           </div>
-          <button type="button" id="download" class="download" disabled>
-            <span class="icon icon-download" aria-hidden="true"></span>
-            Download prep sheet
-          </button>
+          <span id="sample" class="sample" hidden>Sample</span>
         </div>
-        <p id="download-error" class="download-error" role="alert" hidden></p>
-        <div id="requirements-list" class="requirements-list">
-          <p class="empty">Paste job requirements to start the sheet.</p>
-        </div>
-        <noscript><p class="empty">Enable JavaScript to make and download an evidence sheet.</p></noscript>
-        <div class="sheet-foot" id="sheet-foot" hidden>Only attached passages will appear as evidence in the download.</div>
-      </section>
+        <ol id="queue-list" class="queue-list"></ol>
+      </aside>
+
+      <div class="desk">
+        <section id="empty" class="empty" hidden aria-labelledby="empty-title">
+          <h2 id="empty-title" tabindex="-1">Add a job requirement</h2>
+          <p>Paste the part of the posting you want to practice.</p>
+          <button type="button" class="button primary" id="empty-sources">Edit job &amp; résumé</button>
+        </section>
+        <section id="active" aria-labelledby="active-title" hidden>
+          <header class="active-head">
+            <div class="active-heading">
+              <div class="active-meta">
+                <span id="position"></span>
+                <span id="active-status" class="status"></span>
+              </div>
+              <h2 id="active-title" dir="auto" tabindex="-1"></h2>
+            </div>
+            <div class="active-actions">
+              <button type="button" id="next" class="button next">Next unanswered<span class="icon-arrow" aria-hidden="true"></span></button>
+              <a href="#rehearse-title" class="button jump-rehearse">Rehearse</a>
+            </div>
+          </header>
+
+          <div class="desk-grid">
+            <section class="evidence" aria-labelledby="evidence-title">
+              <h3 id="evidence-title">Choose evidence</h3>
+              <p class="help" id="evidence-help">Shared wording is highlighted. Choose the passage you can speak to.</p>
+              <p id="evidence-note" class="evidence-note" hidden></p>
+              <div id="candidates"></div>
+              <div class="evidence-actions">
+                <button type="button" class="text-button" id="gap">Mark as gap</button>
+                <button type="button" class="text-button" id="skip">Skip this line</button>
+              </div>
+            </section>
+
+            <section class="rehearsal" aria-labelledby="rehearse-title">
+              <h3 id="rehearse-title" tabindex="-1">Rehearse</h3>
+              <div class="questions">
+                <p class="question" id="practice-question"></p>
+                <p class="question-label" id="follow-up-label">Follow-up</p>
+                <p id="follow-up"></p>
+              </div>
+              <label for="notes">Your answer notes</label>
+              <textarea id="notes" rows="5" autocomplete="off" dir="auto" placeholder="What I did, how I did it, and what happened"></textarea>
+            </section>
+          </div>
+        </section>
+      </div>
     </div>
-    <p id="announcement" class="screen-reader" role="status"></p>
+
+    <section id="packet" class="packet" aria-labelledby="packet-title" hidden>
+      <div class="panel-header">
+        <div>
+          <h2 id="packet-title" tabindex="-1">Prep packet</h2>
+          <p id="packet-summary"></p>
+        </div>
+        <div class="packet-actions">
+          <button type="button" class="button" id="download">Download text</button>
+          <button type="button" class="button primary" id="print">Print / save PDF</button>
+        </div>
+      </div>
+      <p id="download-error" class="evidence-note" role="alert" hidden></p>
+      <div id="packet-body"></div>
+    </section>
+    <noscript><p class="empty">Enable JavaScript to use the workspace.</p></noscript>
+    <p id="announcement" class="visually-hidden" role="status"></p>
   </main>
+  <dialog id="discard-dialog" aria-labelledby="discard-title" aria-describedby="discard-message">
+    <h2 id="discard-title">Discard this draft?</h2>
+    <p id="discard-message">This removes the pasted text, attachments and answer notes in this tab.</p>
+    <div class="dialog-actions">
+      <button type="button" class="button" id="cancel-discard" autofocus>Keep draft</button>
+      <button type="button" class="button primary" id="confirm-discard">Discard draft</button>
+    </div>
+  </dialog>
 </body>
 </html>
