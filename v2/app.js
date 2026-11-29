@@ -1,6 +1,6 @@
 'use strict';
 
-const example = {
+const sample = {
   requirements: 'SQL reporting\nData validation\nStakeholder interviews',
   resume: [
     'Built a SQL reporting dashboard for weekly order reviews.',
@@ -9,32 +9,72 @@ const example = {
   ].join('\n\n'),
 };
 
-const ui = {
-  requirements: document.getElementById('requirements'),
-  resume: document.getElementById('resume'),
-  load: document.getElementById('load-example'),
-  clear: document.getElementById('clear-inputs'),
-  example: document.getElementById('example-label'),
-  tally: document.getElementById('tally'),
-  list: document.getElementById('requirements-list'),
-  footer: document.getElementById('sheet-foot'),
-  download: document.getElementById('download'),
-  downloadError: document.getElementById('download-error'),
-  announcement: document.getElementById('announcement'),
-};
+const ui = Object.fromEntries([
+  'workbench-tab', 'sources-tab', 'packet-tab', 'workbench', 'sources', 'requirements', 'resume', 'review',
+  'load-example', 'clear', 'empty', 'empty-title', 'empty-sources', 'progress', 'sample', 'queue-list',
+  'active', 'position', 'active-status', 'active-title', 'next', 'evidence-note', 'candidates', 'gap', 'skip',
+  'practice-question', 'follow-up', 'notes', 'packet', 'packet-title', 'packet-summary', 'packet-body',
+  'download', 'download-error', 'print', 'discard-dialog', 'cancel-discard', 'confirm-discard', 'announcement',
+].map(id => [id, document.getElementById(id)]));
 
-// Punctuation inside terms such as Node.js and C++ is part of the token.
+const bullet = /^\s*(?:[-*•▪◦‣·–—]|\d+[.)])\s+/u;
+const postingHeadings = new Set([
+  'requirements', 'job requirements', 'role requirements', 'qualifications', 'required qualifications',
+  'preferred qualifications', 'minimum qualifications', 'responsibilities', 'key responsibilities',
+  'what you’ll do', 'what you’ll bring', 'what you do', 'what we’re looking for',
+  'about the role', 'about the job', 'about us', 'skills', 'required skills', 'preferred skills',
+  'what you’ll need', 'what you need', 'nice to have',
+]);
+// Keep punctuation inside technical terms such as .NET, Node.js, and C++.
 const tokenPattern = /\.?[\p{L}\p{M}\p{N}_]+(?:[.’'\u2010\u2011-][\p{L}\p{M}\p{N}_]+)*(?:(?:\+\+|#)[\p{L}\p{M}\p{N}_]*)?/gu;
 const commonWords = new Set('a an and are as at be by for from has have in is it of on or that the to was were will with you your'.split(' '));
+
 let rows = [];
+let archive = new Map();
 let passages = [];
 let previousResume;
+let activeId;
+let pinned = false;
+let serial = 0;
+let pendingReset;
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
   if (text !== undefined) node.textContent = text;
   return node;
+}
+
+function requirementKey(text) {
+  return text.trim().replace(/\s+/gu, ' ').toLowerCase();
+}
+
+function parsePosting(value) {
+  const criteria = [];
+  let current;
+  for (const line of value.split('\n')) {
+    const text = line.trim();
+    if (!text) {
+      current = undefined;
+      continue;
+    }
+    const heading = text.replace(/^#{1,6}\s+/u, '').replace(/^\*\*|\*\*$/gu, '')
+      .replace(/:$/u, '').replaceAll("'", '’').trim().toLowerCase();
+    if (postingHeadings.has(heading)) {
+      current = undefined;
+      continue;
+    }
+    const isBullet = bullet.test(line);
+    if (!isBullet && current?.isBullet && /^\s/u.test(line)) {
+      current.source += '\n' + line;
+      current.quote += '\n' + text;
+    } else {
+      current = { source: line, quote: line.replace(bullet, '').trim(), isBullet };
+      criteria.push(current);
+    }
+  }
+  for (const criterion of criteria) criterion.key = requirementKey(criterion.quote);
+  return criteria;
 }
 
 function tokensIn(text) {
@@ -46,161 +86,298 @@ function tokensIn(text) {
 }
 
 function parsePassages(value) {
-  const paragraphs = value.split(/\n[^\S\n]*\n(?:[^\S\n]*\n)*/);
   const distinct = new Map();
+  let lines = [];
   let number = 0;
-  for (const paragraph of paragraphs) {
-    const quote = paragraph.replace(/^(?:[^\S\n]*\n)+|\n[^\S\n]*$/g, '');
-    if (!quote.trim()) continue;
+  function addPassage() {
+    if (!lines.length) return;
+    const quote = lines.join('\n');
+    lines = [];
     number += 1;
     if (!distinct.has(quote)) distinct.set(quote, { quote, number, tokens: tokensIn(quote) });
   }
+  for (const line of value.split('\n')) {
+    if (!line.trim() || bullet.test(line)) addPassage();
+    if (line.trim()) lines.push(line);
+  }
+  addPassage();
   return [...distinct.values()];
 }
 
-function groupByRequirement(items) {
+function groupsOf(items) {
   const groups = new Map();
   for (const item of items) {
-    const key = item.quote.trim();
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(item);
+    if (!groups.has(item.key)) groups.set(item.key, []);
+    groups.get(item.key).push(item);
   }
   return groups;
 }
 
-function updateSheet() {
-  const previous = groupByRequirement(rows);
-  const next = ui.requirements.value.split('\n').filter(line => line.trim()).map(quote => ({ quote }));
-  const upcoming = groupByRequirement(next);
-  let newlyStale = 0;
+function currentRow() {
+  return rows.find(row => row.id === activeId);
+}
 
+function hasWork(row) {
+  return row.notes.trim() || row.attachment !== undefined || row.gap || row.skipped || row.review;
+}
+
+function retainDraft(row, ambiguous) {
+  if (hasWork(row)) archive.set(row.id, { ...row, ambiguous });
+}
+
+function freshDraft() {
+  return { id: ++serial, notes: '', gap: false, skipped: false };
+}
+
+function updateFromSources() {
+  const criteria = parsePosting(ui.requirements.value);
+  const before = groupsOf(rows);
+  const after = groupsOf(criteria);
   if (previousResume !== ui.resume.value) {
     previousResume = ui.resume.value;
     passages = parsePassages(previousResume);
   }
   const available = new Set(passages.map(passage => passage.quote));
+  const carried = new Map();
+  let invalidated = 0;
 
-  for (const [key, group] of upcoming) {
-    const old = previous.get(key) || [];
-    const ambiguous = old.length > 0 && old.length !== group.length;
-    const hadAttachment = old.some(row => row.attachment !== undefined || row.review);
-    group.forEach((row, index) => {
-      if (ambiguous) {
-        if (hadAttachment) {
-          row.review = 'duplicate';
-          newlyStale += 1;
-        }
-        return;
-      }
-      const prior = old[index];
-      if (!prior) return;
-      row.open = prior.node.open;
-      row.browse = prior.node.querySelector('.browse')?.open || false;
-      row.gap = prior.gap;
-      row.review = prior.review;
-      if (available.has(prior.attachment)) {
-        row.attachment = prior.attachment;
-      } else if (prior.attachment !== undefined) {
+  for (const [key, old] of before) {
+    const count = after.get(key)?.length || 0;
+    if (old.length !== count) {
+      for (const row of old) retainDraft(row, count > 0 || old.length > 1);
+    }
+  }
+
+  for (const [key, group] of after) {
+    const old = before.get(key) || [];
+    const changedDuplicates = old.length > 0 && old.length !== group.length;
+    const needsReview = changedDuplicates && old.some(hasWork);
+    let recoverable;
+    if (group.length === 1 && !old.length) {
+      recoverable = [...archive.values()].find(row => row.key === key && !row.ambiguous);
+      if (recoverable) archive.delete(recoverable.id);
+    }
+
+    group.forEach((criterion, index) => {
+      const prior = changedDuplicates ? undefined : old[index] || recoverable;
+      const row = { ...(prior || freshDraft()), ...criterion };
+      if (needsReview) row.review = 'duplicate';
+      if (row.attachment !== undefined && !available.has(row.attachment)) {
+        row.attachment = undefined;
         row.review = 'passage';
-        newlyStale += 1;
+        invalidated += 1;
       }
+      carried.set(criterion, row);
     });
   }
 
-  if (!rows.length && next.length) next[0].open = true;
-  rows = next;
-  renderSheet();
-  if (newlyStale) announce('Review needed for ' + newlyStale + (newlyStale === 1 ? ' requirement.' : ' requirements.'));
+  rows = criteria.map(criterion => carried.get(criterion));
+  if (!currentRow()) pinned = false;
+  if (!pinned) {
+    const unskipped = rows.filter(row => !row.skipped);
+    activeId = (unskipped.find(row => findPassages(row.quote).suggested.length) || unskipped[0] || rows[0])?.id;
+  }
+  renderWorkbench();
+  if (invalidated) announce('Some attached evidence changed. Your answer notes are still here.');
 }
 
 function phrasePattern(quote) {
-  const phrase = quote.trim().replace(/^(?:[-*•]\s+|\d+[.)]\s+)/u, '');
-  const expression = phrase.split(/\s+/u).map(word => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+');
+  const expression = quote.trim().split(/\s+/u).map(word => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+');
   return expression ? new RegExp(expression, 'giu') : null;
 }
 
 function withinToken(tokens, position) {
-  let left = 0;
-  let right = tokens.length;
-  while (left < right) {
-    const middle = (left + right) >>> 1;
+  let low = 0;
+  let high = tokens.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
     const token = tokens[middle];
-    if (position <= token.start) right = middle;
-    else if (position >= token.end) left = middle + 1;
+    if (position <= token.start) high = middle;
+    else if (position >= token.end) low = middle + 1;
     else return true;
   }
   return false;
 }
 
-function suggestionsFor(quote) {
+function findPassages(quote) {
   const phrase = phrasePattern(quote);
   const words = new Set(tokensIn(quote).map(token => token.key).filter(word => !commonWords.has(word)));
   const exact = [];
   const shared = [];
   const other = [];
-
   for (const passage of passages) {
     const phrases = phrase ? Array.from(passage.quote.matchAll(phrase), match => ({
       start: match.index,
       end: match.index + match[0].length,
     })).filter(range => !withinToken(passage.tokens, range.start) && !withinToken(passage.tokens, range.end)) : [];
-
     if (phrases.length) {
-      exact.push({ passage, marks: phrases, hint: 'Exact phrase' });
+      exact.push({ passage, marks: phrases, label: 'Exact phrase' });
       continue;
     }
-    const matches = passage.tokens.filter(token => words.has(token.key));
-    if (matches.length) shared.push({ passage, marks: matches, hint: 'Whole words' });
-    else other.push({ passage, marks: [] });
+    const marks = passage.tokens.filter(token => words.has(token.key));
+    if (marks.length) {
+      shared.push({ passage, marks, label: 'Shared words', distinct: new Set(marks.map(mark => mark.key)).size });
+    } else {
+      other.push({ passage, marks: [] });
+    }
   }
+  shared.sort((a, b) => b.distinct - a.distinct);
   return { suggested: exact.concat(shared), other };
+}
+
+const approaches = [
+  {
+    terms: /^(?=.*\b(?:incidents?|outages?|disruptions?)\b)(?=.*\bcustomers?\b)/isu,
+    question: 'Walk me through an incident you had to explain to customers. How did you decide what to tell them?',
+    follow: 'What did you tell customers while the cause was unclear? What changed once you knew more?',
+    byEvidence: [
+      [/\b(?:postmortems?|retrospectives?|after(?:wards)?)\b/iu,
+        'What would you tell customers while the cause was still unknown? How would your message change once you could confirm it?'],
+    ],
+  },
+  {
+    terms: /^(?=.*\b(?:incidents?|outages?|disruptions?)\b)(?=.*\b(?:communication|communicat(?:e|ing)|explain(?:ing)?|stakeholders?|updates?)\b)/isu,
+    question: 'Tell me about an incident you had to explain. Who needed to hear from you, and what did they need to know?',
+    follow: 'How did you separate what you knew from what was still uncertain?',
+    byEvidence: [
+      [/\b(?:postmortems?|retrospectives?)\b/iu, 'What did you include in the recap that you could not have said during the incident?'],
+    ],
+  },
+  {
+    terms: /\b(report(?:s|ing)?|dashboard|analys[ie]s|analy[sz]e|metrics)\b/iu,
+    question: 'Tell me about a time your reporting or analysis helped someone make a decision. What did you do, and what changed?',
+    follow: 'How did you check the result, and what would you change next time?',
+    byEvidence: [
+      [/\b(?:quer(?:y|ies)|reconcil(?:e|ed|iation))\b/iu, 'How did you check that the query matched the source data?'],
+      [/\b(?:dashboards?|visuali[sz]ations?)\b/iu, 'How did you choose what to show, and how did you check it was accurate?'],
+    ],
+  },
+  {
+    terms: /\b(validation|validate|verify|testing|test|quality|incident|debug|troubleshoot)\b/iu,
+    question: 'Walk me through a time you found or prevented a problem. How did you find it, and how did you know your response worked?',
+    follow: 'What did you check yourself, and what would have told you the approach was failing?',
+  },
+  {
+    terms: /\b(stakeholder|interviews?|collaborat(?:e|ion)|teamwork|coordinate|communication)\b/iu,
+    question: 'Tell me about a time you needed input from other people to move something forward. How did you get it, and what did you do with it?',
+    follow: 'What did you do when people had different needs or incomplete information?',
+  },
+];
+const general = {
+  question: 'Tell me about a time you did this.',
+  follow: 'What did you own, and how did it turn out?',
+};
+
+function rehearse(row) {
+  const approach = approaches.find(item => item.terms.test(row.quote)) || general;
+  const cue = row.attachment && approach.byEvidence?.find(([pattern]) => pattern.test(row.attachment));
+  const follow = row.gap
+    ? 'What have you done in a similar situation? Where would you need support?'
+    : cue?.[1] || approach.follow;
+  return { question: approach.question, follow };
+}
+
+function attachedResult(row, results) {
+  if (row.attachment === undefined) return undefined;
+  return [...results.suggested, ...results.other].find(result => result.passage.quote === row.attachment);
+}
+
+function statusOf(row) {
+  if (row.skipped) return ['skipped', 'Skipped'];
+  if (row.review) return ['review', 'Review evidence'];
+  if (row.attachment !== undefined) return row.notes.trim() ? ['ready', 'Ready'] : ['notes', 'Needs notes'];
+  if (row.gap) return ['gap', 'Gap'];
+  return row.notes.trim() ? ['evidence', 'Needs evidence'] : ['new', 'To prep'];
+}
+
+function nextUnanswered() {
+  if (!rows.length) return undefined;
+  const index = rows.findIndex(row => row.id === activeId);
+  return rows.slice(index + 1).concat(rows.slice(0, index)).find(row =>
+    !row.skipped && (!row.notes.trim() || (row.attachment === undefined && !row.gap))
+  );
 }
 
 function announce(message) {
   ui.announcement.textContent = message;
 }
 
-function updateTally() {
-  const attached = rows.filter(row => row.attachment !== undefined).length;
-  ui.tally.textContent = rows.length
-    ? attached + ' attached · ' + (rows.length - attached) + ' unanswered'
-    : 'No requirements yet';
+function setActive(row) {
+  activeId = row.id;
+  pinned = true;
+  renderWorkbench();
+  ui['active-title'].focus();
 }
 
-function setStatus(row) {
-  const state = row.attachment !== undefined ? 'attached' : row.review ? 'stale' : row.gap ? 'gap' : 'unanswered';
-  const labels = { attached: 'Attached', stale: 'Review needed', gap: 'Gap', unanswered: 'Unanswered' };
-  row.status.dataset.state = state;
-  row.status.textContent = labels[state];
-}
+function renderQueue() {
+  const list = ui['queue-list'];
+  const scroll = [list.scrollLeft, list.scrollTop];
+  const included = rows.filter(row => !row.skipped);
+  const ready = included.filter(row => row.notes.trim() && (row.attachment !== undefined || row.gap)).length;
+  ui.progress.textContent = included.length ? ready + ' of ' + included.length + ' prepped' : 'Nothing queued';
+  ui.sample.hidden = !(ui.requirements.value === sample.requirements && ui.resume.value === sample.resume);
+  ui.next.disabled = !nextUnanswered();
 
-function setDecision(row, decision, number) {
-  row.browse = row.node.querySelector('.browse')?.open || false;
-  row.attachment = decision;
-  row.review = undefined;
-  row.gap = decision === undefined;
-  setStatus(row);
-  renderBody(row);
-  updateTally();
-
-  if (decision !== undefined) {
-    row.body.querySelector('.current-quote')?.focus();
-    announce('Passage ' + number + ' attached.');
-  } else {
-    row.node.firstElementChild.focus();
-    announce('Requirement marked as a gap.');
+  const items = document.createDocumentFragment();
+  rows.forEach((row, index) => {
+    const item = element('li');
+    const button = element('button', 'queue-item');
+    button.type = 'button';
+    const num = element('span', 'queue-number', String(index + 1).padStart(2, '0'));
+    num.setAttribute('aria-hidden', 'true');
+    const title = element('span', 'queue-text', row.quote);
+    title.dir = 'auto';
+    title.title = row.quote;
+    const description = element('span');
+    description.append(title, element('span', 'queue-state', statusOf(row)[1]));
+    button.append(num, description);
+    if (row.id === activeId) button.setAttribute('aria-current', 'true');
+    button.addEventListener('click', () => setActive(row));
+    item.append(button);
+    items.append(item);
+  });
+  list.replaceChildren(items);
+  list.scrollLeft = scroll[0];
+  list.scrollTop = scroll[1];
+  const active = list.querySelector('[aria-current="true"]');
+  if (active && list.clientWidth) {
+    const box = list.getBoundingClientRect();
+    const item = active.getBoundingClientRect();
+    if (item.left < box.left) list.scrollLeft -= box.left - item.left + 5;
+    if (item.right > box.right) list.scrollLeft += item.right - box.right + 5;
+    if (item.top < box.top) list.scrollTop -= box.top - item.top + 5;
+    if (item.bottom > box.bottom && list.scrollHeight > list.clientHeight) list.scrollTop += item.bottom - box.bottom + 5;
   }
 }
 
+function showStatus(row) {
+  const [state, label] = statusOf(row);
+  ui['active-status'].dataset.state = state;
+  ui['active-status'].textContent = label;
+}
+
+function attach(row, result) {
+  row.attachment = result.passage.quote;
+  row.gap = false;
+  row.review = undefined;
+  pinned = true;
+  renderWorkbench();
+  ui.candidates.querySelector('.attached blockquote')?.focus();
+  announce('Passage ' + result.passage.number + ' attached. The follow-up question has updated.');
+}
+
 function candidateFor(row, result) {
-  const { passage, marks, hint } = result;
+  const { passage, label, marks } = result;
   const selected = passage.quote === row.attachment;
-  const candidate = element('div', 'candidate');
-  const head = element('div', 'candidate-head');
-  const label = 'Passage ' + passage.number;
-  head.append(element('span', 'passage-label', label));
-  if (hint) head.append(element('span', 'hint', hint));
-  if (selected) head.append(element('span', 'hint current', 'Attached'));
+  const candidate = element('article', 'candidate');
+  if (label) candidate.classList.add('suggested');
+  if (selected) candidate.classList.add('attached');
+
+  const head = element('div', 'candidate-meta');
+  const name = 'Passage ' + passage.number;
+  head.append(element('span', '', name));
+  if (label) head.append(element('span', 'match', label));
+  if (selected) head.append(element('span', 'attached-tag', 'Attached'));
 
   const quote = element('blockquote');
   quote.dir = 'auto';
@@ -211,160 +388,264 @@ function candidateFor(row, result) {
   }
   quote.append(passage.quote.slice(position));
   candidate.append(head, quote);
-
   if (selected) {
-    quote.classList.add('current-quote');
     quote.tabIndex = -1;
   } else {
-    const action = element('button', 'attach', row.attachment !== undefined ? 'Use this instead' : 'Attach');
+    const change = row.attachment !== undefined;
+    const action = element('button', change ? 'button' : 'button primary', change ? 'Use this passage' : 'Attach passage');
     action.type = 'button';
-    action.setAttribute('aria-label', action.textContent + ' · ' + label);
-    action.addEventListener('click', () => setDecision(row, passage.quote, passage.number));
+    action.setAttribute('aria-label', action.textContent + ' · ' + name);
+    action.addEventListener('click', () => attach(row, result));
     candidate.append(action);
   }
   return candidate;
 }
 
-function renderBody(row) {
-  const { suggested, other } = suggestionsFor(row.quote);
-  const body = row.body;
-  body.replaceChildren();
+function renderCandidates(row, results, selected) {
+  const wasOpen = ui.candidates.querySelector('details')?.open;
+  const sameRow = ui.candidates.dataset.row === String(row.id);
+  ui.candidates.dataset.row = row.id;
+  ui.candidates.replaceChildren();
 
-  if (row.review) {
-    const message = row.review === 'duplicate'
-      ? 'Identical requirements were added or removed. Check the attachment again.'
-      : 'The previous passage changed or was removed. Choose a current passage or leave a gap.';
-    body.append(element('p', 'row-note review', message));
+  if (!passages.length) {
+    const action = element('button', 'button', 'Add résumé excerpts');
+    action.type = 'button';
+    action.addEventListener('click', () => {
+      showView('sources');
+      ui.resume.focus();
+    });
+    ui.candidates.append(action);
+    return;
   }
 
-  if (suggested.length) {
-    const list = element('div', 'candidate-list suggestions');
-    for (const result of suggested) list.append(candidateFor(row, result));
-    body.append(list);
-  } else {
-    const message = passages.length ? 'No shared wording found.' : 'Paste résumé excerpts to see possible passages.';
-    body.append(element('p', 'row-note', message));
-  }
+  const lead = (results.suggested.length ? results.suggested : results.other).slice(0, 3);
+  const visible = selected ? [selected, ...lead.filter(result => result !== selected)] : lead;
+  for (const result of visible) ui.candidates.append(candidateFor(row, result));
+  const remaining = [...results.suggested, ...results.other].filter(result => !visible.includes(result));
+  if (!remaining.length) return;
 
-  const selectedOther = other.find(result => result.passage.quote === row.attachment);
-  if (selectedOther) body.append(candidateFor(row, selectedOther));
-  const remaining = other.filter(result => result !== selectedOther);
-  if (remaining.length) {
-    const browse = element('details', 'browse');
-    browse.open = row.browse;
-    const summary = element('summary');
-    const arrow = element('span', 'chevron');
-    arrow.setAttribute('aria-hidden', 'true');
-    const label = suggested.length || selectedOther ? 'Browse other passages' : 'Browse all passages';
-    summary.append(arrow, label + ' (' + remaining.length + ')');
-    const list = element('div', 'candidate-list');
-    browse.append(summary, list);
-    function showPassages() {
-      if (!browse.open || list.firstChild) return;
-      for (const result of remaining) list.append(candidateFor(row, result));
-    }
-    browse.addEventListener('toggle', showPassages);
-    showPassages();
-    body.append(browse);
+  const more = element('details', 'more');
+  more.open = sameRow && wasOpen;
+  const list = element('div', 'more-end');
+  more.append(element('summary', '', 'Browse ' + remaining.length + ' more ' + (remaining.length === 1 ? 'passage' : 'passages')), list);
+  function fillMore() {
+    if (!more.open || list.firstChild) return;
+    for (const result of remaining) list.append(candidateFor(row, result));
   }
-
-  if (!row.gap) {
-    const actions = element('div', 'row-actions');
-    const remove = element('button', 'text-button', row.attachment !== undefined ? 'Remove attachment' : 'Leave a gap');
-    remove.type = 'button';
-    remove.addEventListener('click', () => setDecision(row));
-    actions.append(remove);
-    body.append(actions);
-  }
+  more.addEventListener('toggle', fillMore);
+  fillMore();
+  ui.candidates.append(more);
 }
 
-function renderRow(row, index) {
-  const details = element('details', 'evidence-row');
-  const summary = element('summary');
-  const number = element('span', 'line-number', String(index + 1).padStart(2, '0'));
-  const requirement = element('span', 'requirement', row.quote);
-  const status = element('span', 'row-status');
-  const arrow = element('span', 'chevron');
-  arrow.setAttribute('aria-hidden', 'true');
-  number.setAttribute('aria-hidden', 'true');
-  requirement.dir = 'auto';
-  summary.append(number, requirement, status, arrow);
-  row.node = details;
-  row.status = status;
-  row.body = element('div', 'row-body');
-  details.open = row.open;
-  details.append(summary, row.body);
-  setStatus(row);
+function renderWorkbench() {
+  const row = currentRow();
+  renderQueue();
+  ui.active.hidden = !row;
+  ui.empty.hidden = !!row;
+  if (!row) return;
 
-  function showBody() {
-    if (details.open && !row.body.firstChild) renderBody(row);
-  }
-  details.addEventListener('toggle', showBody);
-  showBody();
-  return details;
+  ui.position.textContent = 'Requirement ' + (rows.indexOf(row) + 1) + ' / ' + rows.length;
+  ui['active-title'].textContent = row.quote;
+  showStatus(row);
+
+  const results = findPassages(row.quote);
+  const selected = attachedResult(row, results);
+  const message = row.review === 'duplicate' ? 'This repeat changed. Check the evidence again.' :
+    row.review ? 'The attached passage changed or was removed. Choose current evidence.' :
+    row.skipped ? 'This line is outside the prep packet until you return it to the queue.' :
+    passages.length && !results.suggested.length ? 'No shared words found. You can still attach a passage.' : '';
+  ui['evidence-note'].textContent = message;
+  ui['evidence-note'].hidden = !message;
+  renderCandidates(row, results, selected);
+  ui.gap.hidden = row.skipped;
+  ui.gap.textContent = selected ? 'Remove attachment' : row.gap ? 'Reopen gap' : 'Mark as gap';
+  ui.skip.textContent = row.skipped ? 'Return to queue' : 'Skip this line';
+
+  const prompt = rehearse(row);
+  ui['practice-question'].textContent = prompt.question;
+  ui['follow-up'].textContent = prompt.follow;
+  if (ui.notes.value !== row.notes) ui.notes.value = row.notes;
 }
 
-function renderSheet() {
-  ui.example.hidden = !(ui.requirements.value === example.requirements && ui.resume.value === example.resume);
-  ui.load.disabled = !ui.example.hidden;
-  ui.download.disabled = !rows.length;
-  ui.footer.hidden = !rows.length;
-  ui.downloadError.hidden = true;
-  updateTally();
+function showView(view, focus = false) {
+  for (const name of ['workbench', 'sources', 'packet']) {
+    ui[name + '-tab'].setAttribute('aria-pressed', String(name === view));
+  }
+  ui.sources.hidden = view !== 'sources';
+  ui.workbench.hidden = view === 'packet';
+  ui.packet.hidden = view !== 'packet';
+  if (view === 'packet') renderPacket();
+  if (!focus) return;
+  if (view === 'sources') ui.requirements.focus();
+  else if (view === 'packet') ui['packet-title'].focus();
+  else (currentRow() ? ui['active-title'] : ui['empty-title']).focus();
+}
+
+function packetEntries() {
+  return rows.filter(row => !row.skipped).map(row => ({
+    row,
+    proof: row.attachment,
+    status: row.attachment !== undefined ? 'Attached evidence' :
+      row.review ? 'Gap · Evidence needs review' : row.gap ? 'Gap · Marked during prep' : 'Gap · Unanswered',
+    prompt: rehearse(row),
+  }));
+}
+
+function removedNotes() {
+  return [...archive.values()].filter(row => row.notes.trim());
+}
+
+function addPacketField(item, name, value, tag = 'p', className = '') {
+  const text = element(tag, className, value);
+  text.dir = 'auto';
+  item.append(element('p', 'packet-label', name), text);
+}
+
+function renderPacket() {
+  const entries = packetEntries();
+  const archived = removedNotes();
+  const proof = entries.filter(entry => entry.proof !== undefined).length;
+  ui['packet-summary'].textContent = entries.length
+    ? proof + ' with evidence · ' + (entries.length - proof) + ' ' + (entries.length - proof === 1 ? 'gap' : 'gaps')
+    : archived.length ? 'Answer notes from removed requirements' : 'Add a requirement to start your packet.';
+  ui.download.disabled = ui.print.disabled = !(entries.length || archived.length);
+  ui['download-error'].hidden = true;
 
   const content = document.createDocumentFragment();
-  if (!rows.length) content.append(element('p', 'empty', 'Paste job requirements to start the sheet.'));
-  rows.forEach((row, index) => content.append(renderRow(row, index)));
-  ui.list.replaceChildren(content);
+  for (const [index, entry] of entries.entries()) {
+    const { row, proof, status, prompt } = entry;
+    const item = element('article', 'packet-item');
+    item.append(element('h3', 'packet-criterion', (index + 1) + '. ' + row.quote));
+    if (proof !== undefined) addPacketField(item, status, proof, 'blockquote');
+    else item.append(element('p', 'packet-label', status));
+    addPacketField(item, 'Practice question', prompt.question);
+    addPacketField(item, 'Follow-up', prompt.follow);
+    addPacketField(item, 'Your answer notes', row.notes.trim() ? row.notes : 'No notes yet.', 'p', 'packet-notes');
+    content.append(item);
+  }
+  if (archived.length) {
+    const section = element('section', 'packet-archive');
+    section.append(element('h3', '', 'Notes from removed requirements'));
+    for (const row of archived) {
+      const item = element('article', 'packet-item');
+      item.append(element('h4', 'packet-criterion', row.quote));
+      addPacketField(item, 'Your answer notes', row.notes, 'p', 'packet-notes');
+      section.append(item);
+    }
+    content.append(section);
+  }
+  ui['packet-body'].replaceChildren(content);
 }
 
-function replaceInputs(requirements, resume, message) {
-  rows = [];
-  ui.requirements.value = requirements;
-  ui.resume.value = resume;
-  updateSheet();
-  if (message) {
-    ui.requirements.focus();
-    announce(message);
+function packetText() {
+  const sections = ['SkillBridge interview prep'];
+  for (const [index, entry] of packetEntries().entries()) {
+    const { row, proof, status, prompt } = entry;
+    sections.push([
+      (index + 1) + '. Requirement\n' + row.source,
+      status + (proof === undefined ? '' : '\n' + proof),
+      'Practice question\n' + prompt.question,
+      'Follow-up\n' + prompt.follow,
+      'Your answer notes\n' + (row.notes.trim() ? row.notes : 'No notes yet.'),
+    ].join('\n\n'));
   }
+  const archived = removedNotes();
+  if (archived.length) {
+    sections.push('Notes from removed requirements\n\n' +
+      archived.map(row => row.source + '\n\n' + row.notes).join('\n\n'));
+  }
+  return sections.join('\n\n---\n\n') + '\n';
 }
 
 function download() {
-  const attached = [];
-  const unanswered = [];
-  for (const [index, row] of rows.entries()) {
-    const heading = (index + 1) + '. Requirement\n' + row.quote;
-    if (row.attachment === undefined) unanswered.push(heading);
-    else attached.push(heading + '\n\nRésumé excerpt\n' + row.attachment);
-  }
-
-  const text = [
-    'SkillBridge prep sheet',
-    'Attached evidence\n\n' + (attached.join('\n\n---\n\n') || 'No passages attached.'),
-    'Unanswered requirements\n\n' + (unanswered.join('\n\n') || 'All requirements have an attached passage.'),
-  ].join('\n\n') + '\n';
-
   let url;
   const link = element('a');
   try {
-    url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+    url = URL.createObjectURL(new Blob([packetText()], { type: 'text/plain;charset=utf-8' }));
     link.href = url;
-    link.download = 'skillbridge-prep-sheet.txt';
+    link.download = 'skillbridge-prep-packet.txt';
     document.body.append(link);
     link.click();
-    ui.downloadError.hidden = true;
+    ui['download-error'].hidden = true;
   } catch {
-    ui.downloadError.textContent = 'The prep sheet could not be downloaded. Try the download again.';
-    ui.downloadError.hidden = false;
+    ui['download-error'].textContent = 'The packet could not be downloaded. Try again or print from this page.';
+    ui['download-error'].hidden = false;
   } finally {
     link.remove();
     if (url) setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 }
 
-ui.requirements.addEventListener('input', updateSheet);
-ui.resume.addEventListener('input', updateSheet);
-ui.load.addEventListener('click', () => replaceInputs(example.requirements, example.resume, 'Synthetic example loaded.'));
-ui.clear.addEventListener('click', () => replaceInputs('', '', 'Inputs and decisions cleared.'));
+function resetDraft(source) {
+  rows = [];
+  archive = new Map();
+  activeId = undefined;
+  pinned = false;
+  ui.notes.value = '';
+  ui.requirements.value = source.requirements;
+  ui.resume.value = source.resume;
+  updateFromSources();
+}
+
+function requestReset(source) {
+  if (!ui.requirements.value && !ui.resume.value && !archive.size) {
+    resetDraft(source);
+    ui.requirements.focus();
+    return;
+  }
+  pendingReset = source;
+  ui['discard-dialog'].showModal();
+}
+
+for (const view of ['workbench', 'sources', 'packet']) {
+  ui[view + '-tab'].addEventListener('click', () => showView(view, true));
+}
+ui.review.addEventListener('click', () => showView('workbench', true));
+ui['empty-sources'].addEventListener('click', () => showView('sources', true));
+ui.requirements.addEventListener('input', updateFromSources);
+ui.resume.addEventListener('input', updateFromSources);
+ui.next.addEventListener('click', () => {
+  const next = nextUnanswered();
+  if (next) setActive(next);
+});
+
+ui.gap.addEventListener('click', () => {
+  const row = currentRow();
+  if (!row) return;
+  row.attachment = undefined;
+  row.review = undefined;
+  row.gap = !row.gap;
+  pinned = true;
+  renderWorkbench();
+  announce(row.gap ? 'Requirement marked as a gap.' : 'Requirement reopened.');
+});
+ui.skip.addEventListener('click', () => {
+  const row = currentRow();
+  if (!row) return;
+  row.skipped = !row.skipped;
+  pinned = true;
+  renderWorkbench();
+  announce(row.skipped ? 'Line skipped. You can return it to the queue.' : 'Line returned to the queue.');
+});
+ui.notes.addEventListener('input', () => {
+  const row = currentRow();
+  if (!row) return;
+  row.notes = ui.notes.value;
+  pinned = true;
+  showStatus(row);
+  renderQueue();
+});
+ui['load-example'].addEventListener('click', () => requestReset(sample));
+ui.clear.addEventListener('click', () => requestReset({ requirements: '', resume: '' }));
+ui['cancel-discard'].addEventListener('click', () => ui['discard-dialog'].close());
+ui['confirm-discard'].addEventListener('click', () => {
+  ui['discard-dialog'].close();
+  resetDraft(pendingReset);
+  showView(pendingReset === sample ? 'workbench' : 'sources', true);
+  announce(pendingReset === sample ? 'Sample reloaded.' : 'Draft discarded.');
+});
 ui.download.addEventListener('click', download);
-replaceInputs(example.requirements, example.resume);
+ui.print.addEventListener('click', () => window.print());
+window.addEventListener('beforeprint', renderPacket);
+
+resetDraft(sample);
