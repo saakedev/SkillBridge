@@ -37,7 +37,7 @@ In Firebase Console:
 - Enable GitHub provider
 - Add your GitHub OAuth credentials:
   - Client ID: Ov23liDhBul8KpUPT8w3
-  - Client Secret: 7f27775abdba96fce4d82411dab99d9141fb6987
+  - Client Secret: set GITHUB_CLIENT_SECRET in functions/.env (never commit it)
 
 ## Advantages Over Railway
 - **No build issues** - Firebase handles all the complexity
