@@ -1,5 +1,24 @@
 # SkillBridge
 
+[SkillBridge V2](https://saake.dev/lab/skillbridge/) lets you paste job requirements and résumé excerpts, review shared wording, and choose which passages to attach. Download a plain-text prep sheet with your selected evidence and unanswered requirements. The pasted text stays in your browser. Browse the [V2 source](./v2/).
+
+## V2 quickstart
+
+From the repository root, start the local server and open [http://localhost:8000/](http://localhost:8000/).
+
+```sh
+python -m http.server 8000 --directory v2
+```
+
+Run the regression tests with Node.js 18 or newer and installed Google Chrome. Set `CHROME_PATH` to a Chrome or Chromium executable to use a different browser binary.
+
+```sh
+npm ci --prefix v2/tests
+npm test --prefix v2/tests
+```
+
+## V1 project context
+
 A React dashboard for exploring what to learn next, starting with a GitHub profile. Repository activity, the learning roadmap and resume feedback share one workspace. The checked-in resume handler gives every submission a score of 75.
 
 ## What it does
