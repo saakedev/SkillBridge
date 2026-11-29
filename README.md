@@ -1,6 +1,6 @@
 # SkillBridge
 
-SkillBridge is a career dashboard prototype that brings GitHub activity, skill gaps, learning roadmaps, and resume feedback into one place.
+A React dashboard for exploring what to learn next, starting with a GitHub profile. Repository activity, the learning roadmap and resume feedback share one workspace. The checked-in resume handler gives every submission a score of 75.
 
 ## What it does
 
