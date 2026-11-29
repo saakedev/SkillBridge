@@ -1,0 +1,14 @@
+{
+  "name": "skillbridge-v2-tests",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "test": "node --test ./skillbridge.cjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "playwright-core": "1.48.2"
+  }
+}

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="light">
+  <title>Evidence sheet · SkillBridge</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20x='5'%20y='3'%20width='22'%20height='26'%20rx='2'%20fill='%23fffcf5'%20stroke='%23282723'%20stroke-width='2'/%3E%3Cpath%20d='M10%2010h12m-12%205h9'%20stroke='%23282723'%20stroke-width='2'%20stroke-linecap='round'/%3E%3Cpath%20d='m10%2023%2012-3'%20stroke='%23bd5142'%20stroke-width='2.5'%20stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./style.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to evidence sheet</a>
+  <header class="masthead">
+    <div class="wrap masthead-inner">
+      <nav aria-label="Lab navigation">
+        <a href="../" aria-label="Back to Lab"><span class="icon icon-back" aria-hidden="true"></span> Lab</a>
+        <span class="masthead-divider" aria-hidden="true"></span>
+        <span class="brand">SkillBridge</span>
+      </nav>
+      <span class="local-label"><span class="local-dot" aria-hidden="true"></span> Local to this tab</span>
+    </div>
+  </header>
+
+  <main id="main" class="wrap">
+    <header class="intro">
+      <div>
+        <h1>Evidence <span class="pencil-word">sheet</span></h1>
+        <p>Pair job requirements with passages from your résumé.</p>
+        <a class="jump-link" href="#sheet-title">Go to the evidence sheet</a>
+      </div>
+      <p class="margin-note"><strong>In the margin</strong> Highlights show exact phrases or whole words. You decide what supports each requirement.</p>
+    </header>
+
+    <div class="workspace">
+      <section class="sources" aria-labelledby="sources-title">
+        <div class="section-heading">
+          <h2 id="sources-title">Source text</h2>
+          <span class="example-label" id="example-label" hidden>Synthetic example</span>
+        </div>
+
+        <div class="source-field">
+          <label for="requirements">Job requirements</label>
+          <p id="requirements-help" class="field-help">One requirement per line.</p>
+          <textarea id="requirements" rows="4" aria-describedby="requirements-help" autocomplete="off" autocapitalize="off" spellcheck="false" dir="auto" placeholder="Paste the requirements here"></textarea>
+        </div>
+        <div class="source-field">
+          <label for="resume">Résumé excerpts</label>
+          <p id="resume-help" class="field-help">Separate passages with a blank line.</p>
+          <textarea id="resume" rows="9" aria-describedby="resume-help" autocomplete="off" autocapitalize="off" spellcheck="false" dir="auto" placeholder="Paste the passages you want to use"></textarea>
+        </div>
+        <div class="source-actions">
+          <button type="button" class="text-button" id="load-example">Load example</button>
+          <button type="button" class="text-button" id="clear-inputs">Clear inputs</button>
+        </div>
+      </section>
+
+      <section class="sheet" aria-labelledby="sheet-title">
+        <div class="sheet-heading">
+          <div>
+            <h2 id="sheet-title" tabindex="-1">Requirement by requirement</h2>
+            <p id="tally" class="tally"></p>
+          </div>
+          <button type="button" id="download" class="download" disabled>
+            <span class="icon icon-download" aria-hidden="true"></span>
+            Download prep sheet
+          </button>
+        </div>
+        <p id="download-error" class="download-error" role="alert" hidden></p>
+        <div id="requirements-list" class="requirements-list">
+          <p class="empty">Paste job requirements to start the sheet.</p>
+        </div>
+        <noscript><p class="empty">Enable JavaScript to make and download an evidence sheet.</p></noscript>
+        <div class="sheet-foot" id="sheet-foot" hidden>Only attached passages will appear as evidence in the download.</div>
+      </section>
+    </div>
+    <p id="announcement" class="screen-reader" role="status"></p>
+  </main>
+</body>
+</html>
