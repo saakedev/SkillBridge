@@ -5,15 +5,15 @@
   "private": false,
   "repository": {
     "type": "git",
-    "url": "https://github.com/RealSaake/SkillBridge.git"
+    "url": "https://github.com/saakedev/SkillBridge.git"
   },
   "homepage": "/",
   "bugs": {
-    "url": "https://github.com/RealSaake/SkillBridge/issues"
+    "url": "https://github.com/saakedev/SkillBridge/issues"
   },
   "author": {
     "name": "RealSaake",
-    "url": "https://github.com/RealSaake"
+    "url": "https://github.com/saakedev"
   },
   "keywords": [
     "singularity",

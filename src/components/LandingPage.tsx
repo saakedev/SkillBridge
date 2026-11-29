@@ -234,7 +234,7 @@ export function LandingPage({ onGetStarted, onSignIn }: LandingPageProps) {
             </div>
             <div className="flex items-center space-x-6 text-xs text-muted-foreground">
               <span>© 2026 SkillBridge</span>
-              <a href="https://github.com/RealSaake/SkillBridge" target="_blank" rel="noopener noreferrer" className="hover:text-foreground transition-colors">Source Code</a>
+              <a href="https://github.com/saakedev/SkillBridge" target="_blank" rel="noopener noreferrer" className="hover:text-foreground transition-colors">Source Code</a>
               <span className="hover:text-foreground transition-colors">Privacy</span>
               <span className="hover:text-foreground transition-colors">Terms</span>
             </div>
