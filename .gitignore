@@ -108,3 +108,4 @@ mcp-servers/*.log
 # Secrets -- catch every .env variant, not just *.local
 .env.production
 .env.production.example
+.firebase/

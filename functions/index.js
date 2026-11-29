@@ -646,7 +646,7 @@ exports.mcpResumeAnalysis = onRequest((req, res) => {
 // GitHub OAuth redirect - ESSENTIAL for login
 exports.githubAuth = onRequest((req, res) => {
   corsHandler(req, res, () => {
-    const clientId = 'Ov23liDhBul8KpUPT8w3';
+    const clientId = process.env.GITHUB_CLIENT_ID || 'Ov23liDhBul8KpUPT8w3';
     const baseUrl = 'https://skillbridge-career-dev.web.app';
     const redirectUri = `${baseUrl}/api/auth/github/callback`;
     const githubAuthUrl = `https://github.com/login/oauth/authorize?client_id=${clientId}&redirect_uri=${encodeURIComponent(redirectUri)}&scope=user:email read:user`;
@@ -667,8 +667,8 @@ exports.githubCallback = onRequest(async (req, res) => {
     }
     
     try {
-      const clientId = 'Ov23liDhBul8KpUPT8w3';
-      const clientSecret = '7f27775abdba96fce4d82411dab99d9141fb6987';
+      const clientId = process.env.GITHUB_CLIENT_ID || 'Ov23liDhBul8KpUPT8w3';
+      const clientSecret = process.env.GITHUB_CLIENT_SECRET; // set in functions/.env, never in source
       
       // Exchange code for access token
       const tokenResponse = await fetch('https://github.com/login/oauth/access_token', {
