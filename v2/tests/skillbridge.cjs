@@ -12,6 +12,8 @@ const assets = new Map(['/', prefix].flatMap(base => [
   [base + 'index.html', ['index.html', 'text/html']],
   [base + 'style.css', ['style.css', 'text/css']],
   [base + 'app.js', ['app.js', 'text/javascript']],
+  [base + 'career.js', ['career.js', 'text/javascript']],
+  [base + 'career-data.js', ['career-data.js', 'text/javascript']],
 ]));
 
 async function serve() {
@@ -28,7 +30,7 @@ async function serve() {
       const content = await readFile(path.join(application, name));
       response.writeHead(200, {
         'Content-Type': contentType + '; charset=utf-8',
-        'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; object-src 'none'",
+        'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; connect-src https://api.github.com; base-uri 'none'; object-src 'none'",
       }).end(content);
     } catch {
       response.writeHead(404).end();
@@ -43,7 +45,7 @@ async function launch() {
   const chrome = process.env.CHROME_PATH
     ? { executablePath: process.env.CHROME_PATH }
     : { channel: 'chrome' };
-  return chromium.launch({ ...chrome, headless: true });
+  return chromium.launch(chrome);
 }
 
 module.exports = { serve, launch };
@@ -61,7 +63,7 @@ function registerTests() {
     await new Promise(resolve => host?.server.close(resolve) ?? resolve());
   });
 
-  function scenario(name, exercise, options = {}) {
+  function scenario(name, exercise, options = {}, career = false) {
     test(name, async () => {
       const page = await browser.newPage(options);
       page.setDefaultTimeout(3500);
@@ -77,15 +79,138 @@ function registerTests() {
       });
       try {
         assert.equal((await page.goto(host.url)).status(), 200);
+        if (!career) await page.getByRole('button', { name: 'Interview prep', exact: true }).click();
         await exercise(page);
-        assert.deepEqual(faults, []);
-        assert.deepEqual(external, []);
+        assert.deepEqual(faults.filter(error => !career || !/Failed to load resource/.test(error)), []);
+        assert.deepEqual(external.filter(url => !career || new URL(url).origin !== 'https://api.github.com'), []);
         assert.equal(host.requests.slice(start).includes('/favicon.ico'), false);
       } finally {
         await page.close();
       }
     });
   }
+
+  function repository(owner, name, language, topics = [], fork = false) {
+    return { name, full_name: owner + '/' + name, owner: { login: owner },
+      private: false, fork, language, topics, pushed_at: '2025-07-01T00:00:00Z' };
+  }
+
+  scenario('first-run example fetches public MDN evidence on demand', async page => {
+    let requests = 0;
+    await page.route('https://api.github.com/users/mdn/repos?*', route => {
+      requests += 1;
+      return route.fulfill({ json: [repository('mdn', 'learning-area', 'HTML')] });
+    });
+    const field = page.getByLabel('Target role');
+    assert.equal(await field.inputValue(), '');
+    assert.ok((await field.boundingBox()).height >= 48);
+    assert.equal(requests, 0);
+    await page.getByRole('button', { name: 'Explore the frontend example' }).click();
+    await page.locator('#skill-coverage').getByRole('link', { name: 'learning-area', exact: true }).waitFor();
+    assert.equal(await field.inputValue(), 'frontend');
+    assert.equal(await page.getByLabel('GitHub username').inputValue(), 'mdn');
+    assert.equal(requests, 1);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  }, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, true);
+
+  scenario('public evidence changes role priorities and drives both work samples', async page => {
+    const repos = {
+      'fixture-ui': [repository('fixture-ui', 'component-library', 'TypeScript', ['react', 'accessibility']),
+        repository('fixture-ui', 'unrelated-fork', 'Python', ['pandas'], true)],
+      'fixture-data': [repository('fixture-data', 'dataset-study', 'Python', ['pandas', 'statistics'])],
+    };
+    await page.route('https://api.github.com/users/*/repos?*', route => {
+      const account = new URL(route.request().url()).pathname.split('/')[2];
+      assert.equal(route.request().headers().authorization, undefined);
+      return route.fulfill({ json: repos[account] });
+    });
+    await page.getByLabel('Target role').selectOption('frontend');
+    await page.getByLabel('GitHub username').fill('fixture-ui');
+    await page.getByRole('button', { name: 'Save career plan' }).click();
+    await page.getByRole('button', { name: 'Refresh GitHub evidence' }).click();
+    await page.locator('#skill-coverage').getByText('component-library', { exact: true }).first().waitFor();
+    assert.match(await page.locator('#skill-coverage').innerText(), /React[\s\S]*GitHub topic/);
+    assert.match(await page.locator('#skill-coverage').innerText(), /CSS[\s\S]*Not observed/);
+    assert.match(await page.locator('#milestones h3').first().innerText(), /HTML/);
+    await page.getByRole('button', { name: 'Portfolio & résumé' }).click();
+    assert.deepEqual(await page.locator('button[data-workspace][aria-pressed="true"]').allTextContents(), ['Portfolio & résumé']);
+    assert.equal(await page.locator('#portfolio-projects').getByRole('link', { name: 'component-library' }).getAttribute('href'),
+      'https://github.com/fixture-ui/component-library');
+    assert.doesNotMatch(await page.locator('#portfolio-projects').innerText(), /unrelated-fork/);
+    assert.match(await page.locator('#career-resume').innerText(), /TypeScript/);
+    const saved = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Download résumé text' }).click();
+    assert.match(await readFile(await (await saved).path(), 'utf8'), /github\.com\/fixture-ui\/component-library/);
+    await page.evaluate(() => { window.print = () => window.dispatchEvent(new Event('beforeprint')); });
+    await page.getByRole('button', { name: 'Print / save portfolio PDF' }).click();
+    await page.emulateMedia({ media: 'print' });
+    const printed = page.locator('#career-print-document');
+    assert.equal(await printed.getByRole('heading', { name: 'Project portfolio' }).isVisible(), true);
+    assert.match(await printed.innerText(), /github\.com\/fixture-ui\/component-library/);
+    assert.equal((await page.pdf()).subarray(0, 4).toString(), '%PDF');
+    await page.emulateMedia({ media: 'screen' });
+    await page.getByRole('checkbox', { name: 'Include component-library' }).uncheck();
+    assert.equal(await page.getByRole('button', { name: 'Download résumé text' }).isDisabled(), true);
+    await page.reload();
+    await page.getByRole('button', { name: 'Portfolio & résumé' }).click();
+    assert.equal(await page.getByRole('checkbox', { name: 'Include component-library' }).isChecked(), false);
+    await page.getByRole('button', { name: 'Career plan', exact: true }).click();
+    await page.getByLabel('Target role').selectOption('data-science');
+    await page.getByLabel('GitHub username').fill('fixture-data');
+    await page.getByRole('button', { name: 'Save career plan' }).click();
+    await page.getByRole('button', { name: 'Refresh GitHub evidence' }).click();
+    await page.locator('#skill-coverage').getByText('dataset-study', { exact: true }).first().waitFor();
+    assert.match(await page.locator('#skill-coverage').innerText(), /Pandas[\s\S]*GitHub topic/);
+    assert.doesNotMatch(await page.locator('#skill-coverage').innerText(), /component-library|React/);
+    assert.match(await page.locator('#milestones h3').first().innerText(), /SQL/);
+    assert.ok(await page.locator('#milestones a[href^="https://"]').count() > 0);
+  }, {}, true);
+
+  scenario('saved plan, progress and evidence survive visits, quota and network failures', async page => {
+    let response = 'ok';
+    await page.route('https://api.github.com/users/*/repos?*', route => {
+      if (response === 'offline') return route.abort('internetdisconnected');
+      if (response === 'quota') return route.fulfill({ status: 429, json: {} });
+      return route.fulfill({ json: [repository('fixture-api', 'service', 'JavaScript', ['nodejs', 'rest-api'])] });
+    });
+    await page.getByLabel('Target role').selectOption('backend');
+    await page.getByLabel('GitHub username').fill('fixture-api');
+    await page.getByLabel('Hours per week').fill('2');
+    await page.getByRole('button', { name: 'Save career plan' }).click();
+    await page.getByRole('button', { name: 'Refresh GitHub evidence' }).click();
+    await page.locator('#skill-coverage').getByText('service', { exact: true }).first().waitFor();
+    await page.locator('#milestones').getByRole('checkbox').first().check();
+    await page.getByLabel('Your next step for Python').fill('Publish the validation fixture.');
+    await page.reload();
+    assert.equal(await page.getByLabel('Target role').inputValue(), 'backend');
+    assert.equal(await page.getByLabel('Hours per week').inputValue(), '2');
+    assert.equal(await page.locator('#milestones').getByRole('checkbox').first().isChecked(), true);
+    assert.match(await page.locator('#plan-progress').innerText(), /1 of/);
+    assert.equal(await page.getByLabel('Your next step for Python').inputValue(), 'Publish the validation fixture.');
+    const downloaded = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Download plan text' }).click();
+    assert.match(await readFile(await (await downloaded).path(), 'utf8'), /My next step · Publish the validation fixture/);
+    await page.evaluate(() => { window.print = () => window.dispatchEvent(new Event('beforeprint')); });
+    await page.getByRole('button', { name: 'Print / save plan PDF' }).click();
+    await page.emulateMedia({ media: 'print' });
+    assert.equal(await page.getByText('My next step · Publish the validation fixture.').isVisible(), true);
+    await page.emulateMedia({ media: 'screen' });
+    for (const [mode, expected] of [['quota', /rate limit/i], ['offline', /could not reach GitHub/i]]) {
+      response = mode;
+      await page.getByRole('button', { name: 'Refresh GitHub evidence' }).click();
+      await page.locator('#github-status', { hasText: expected }).waitFor();
+      assert.match(await page.locator('#skill-coverage').innerText(), /service/);
+    }
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await page.getByRole('button', { name: 'Clear saved career data' }).click();
+    await page.getByRole('button', { name: 'Keep data' }).click();
+    assert.equal(await page.getByLabel('Target role').inputValue(), 'backend');
+    await page.getByRole('button', { name: 'Clear saved career data' }).click();
+    await page.getByRole('button', { name: 'Clear data', exact: true }).click();
+    await page.reload();
+    assert.equal(await page.getByLabel('Target role').inputValue(), '');
+    assert.equal(await page.locator('#career-results').isVisible(), false);
+  }, { viewport: { width: 320, height: 760 } }, true);
 
   const requirements = page => page.getByLabel('Job posting');
   const resume = page => page.getByLabel('Résumé excerpts');
@@ -176,15 +301,25 @@ function registerTests() {
     await pick(page, 'Stakeholder interviews');
     await page.getByRole('button', { name: 'Mark as gap' }).click();
     await notes(page).fill('I have gathered written feedback.');
+    const nextStep = 'Ask a teammate for a mock stakeholder interview.';
+    await page.getByLabel('Next step for this gap').fill('Draft next step');
+    await pick(page, 'SQL reporting');
+    assert.equal(await page.getByLabel('Next step for this gap').isVisible(), false);
+    await pick(page, 'Stakeholder interviews');
+    assert.equal(await page.getByLabel('Next step for this gap').inputValue(), 'Draft next step');
+    await page.getByLabel('Next step for this gap').fill(nextStep);
     const text = await download(page);
     assert.match(text, /SQL reporting[\s\S]*Maintained SQL reporting queries and documented reconciliation steps\./);
     assert.ok(text.includes(own));
     assert.match(text, /Stakeholder interviews[\s\S]*Gap[\s\S]*I have gathered written feedback\./);
+    assert.ok(text.includes('Next step for this gap\n' + nextStep));
+    assert.doesNotMatch(text, /Draft next step/);
     assert.doesNotMatch(text, /Built a SQL reporting dashboard/);
     assert.equal(await page.locator('#packet-body').getByText(own).count(), 1);
     assert.equal(await page.locator('#packet-body draft').count(), 0);
     await page.emulateMedia({ media: 'print' });
     assert.equal(await page.locator('#packet-body').isVisible(), true);
+    assert.equal(await page.locator('#packet-body').getByText(nextStep).isVisible(), true);
     assert.equal(await sourceTab(page).isVisible(), false);
     const pdf = await page.pdf({ format: 'A4' });
     assert.equal(pdf.subarray(0, 4).toString(), '%PDF');
@@ -287,6 +422,7 @@ function registerTests() {
     await requirements(page).fill('Synthetic private draft');
     assert.equal(await active(page).innerText(), 'Synthetic private draft');
     await page.reload();
+    await page.getByRole('button', { name: 'Interview prep', exact: true }).click();
     assert.equal(await active(page).innerText(), 'SQL reporting');
     assert.equal(await notes(page).inputValue(), '');
     assert.deepEqual(await page.evaluate(() => [localStorage.length, sessionStorage.length]), [0, 0]);
@@ -311,6 +447,7 @@ function registerTests() {
   scenario('direct root, legacy assets, narrow layout and slower motion', async page => {
     assert.equal(await page.getByRole('link', { name: 'Back to Lab' }).getAttribute('href'), 'https://saake.dev/lab/');
     assert.equal((await page.goto(host.root)).status(), 200);
+    await page.getByRole('button', { name: 'Interview prep', exact: true }).click();
     assert.equal(await active(page).innerText(), 'SQL reporting');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     const slow = await sourceTab(page).evaluate(node => getComputedStyle(node).transitionDuration);

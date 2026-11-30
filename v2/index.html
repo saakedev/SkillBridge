@@ -3,13 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; connect-src https://api.github.com; base-uri 'none'; object-src 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="light">
-  <title>SkillBridge · Interview prep</title>
+  <title>SkillBridge · Career workspace</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20rx='6'%20fill='%23133230'/%3E%3Cpath%20d='M8%2023V9h7v14m3-7h6v7'%20fill='none'%20stroke='%23d9f78d'%20stroke-width='2.5'%20stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="./style.css">
   <script src="./app.js" defer></script>
+  <script src="./career-data.js" defer></script>
+  <script src="./career.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to workspace</a>
@@ -20,23 +22,126 @@
           <a href="https://saake.dev/lab/" aria-label="Back to Lab">Lab</a>
           <span class="brand">SkillBridge</span>
         </div>
-        <span class="privacy">Local to this tab</span>
+        <span class="privacy" id="workspace-privacy">Saved on this device</span>
       </div>
       <div class="intro">
         <div>
-          <h1>Interview prep</h1>
-          <p>Find a real example for each requirement. Then practice telling the story.</p>
+          <h1 id="workspace-heading" tabindex="-1">Career plan</h1>
+          <p id="workspace-description">Use public GitHub evidence to choose what to learn and which projects to show.</p>
         </div>
         <nav class="views" aria-label="Workspace views">
+          <button type="button" class="view" data-workspace="career" aria-pressed="true" aria-controls="career">Career plan</button>
+          <button type="button" class="view" data-workspace="showcase" aria-pressed="false" aria-controls="showcase">Portfolio &amp; résumé</button>
+          <button type="button" class="view" data-workspace="interview" aria-pressed="false" aria-controls="interview">Interview prep</button>
+        </nav>
+      </div>
+      <nav class="views interview-nav" id="interview-nav" aria-label="Interview prep views" hidden>
           <button type="button" class="view" id="workbench-tab" aria-pressed="true" aria-controls="workbench">Workbench</button>
           <button type="button" class="view" id="sources-tab" aria-pressed="false" aria-controls="sources">Job &amp; résumé</button>
           <button type="button" class="view" id="packet-tab" aria-pressed="false" aria-controls="packet">Prep packet</button>
-        </nav>
-      </div>
+      </nav>
     </div>
   </header>
 
   <main id="main" class="wrap content" tabindex="-1">
+    <div id="career">
+      <div class="career-onboarding" id="career-onboarding">
+      <section class="career-panel career-setup" aria-labelledby="setup-title">
+        <h2 id="setup-title">Set your direction</h2>
+        <p class="setup-intro">Choose a target role and how much time you have. Add a GitHub username to see which skills your public projects support.</p>
+        <form id="career-form">
+          <div class="career-fields">
+            <label>Target role
+              <select id="target-role" required>
+                <option value="">Choose a role</option>
+                <option value="frontend">Frontend</option>
+                <option value="backend">Backend</option>
+                <option value="fullstack">Full stack</option>
+                <option value="data-science">Data science</option>
+              </select>
+            </label>
+            <label>Hours per week
+              <input id="weekly-hours" type="number" min="1" max="40" value="5" required>
+            </label>
+            <label>GitHub username <span class="help">(optional)</span>
+              <input id="github-user" type="text" maxlength="39" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="github-help">
+            </label>
+            <label>Career goal <span class="help">(optional)</span>
+              <input id="career-goal" type="text" maxlength="160" placeholder="Apply for an internship" autocomplete="off">
+            </label>
+          </div>
+          <p class="help" id="github-help">A refresh sends your username to GitHub. Your goal and progress stay in this browser.</p>
+          <div class="career-actions">
+            <button type="submit" class="button primary">Save career plan</button>
+            <button type="button" class="button" id="refresh-evidence" hidden disabled>Refresh GitHub evidence</button>
+            <button type="button" class="text-button" id="clear-career" hidden>Clear saved career data</button>
+          </div>
+        </form>
+        <p class="help" id="storage-status" role="status"></p>
+        <p class="help" id="github-status" role="status"></p>
+      </section>
+      <aside class="career-example" id="career-example" aria-labelledby="example-title">
+        <h2 id="example-title">Explore a frontend example</h2>
+        <p>See how public projects from MDN show up as evidence in a frontend plan.</p>
+        <ul>
+          <li><a href="https://github.com/mdn/learning-area" target="_blank" rel="noopener noreferrer">mdn/learning-area</a><span>HTML</span></li>
+          <li><a href="https://github.com/mdn/dom-examples" target="_blank" rel="noopener noreferrer">mdn/dom-examples</a><span>JavaScript</span></li>
+        </ul>
+        <button type="button" class="button" id="open-example">Explore the frontend example</button>
+      </aside>
+      </div>
+      <div id="career-results" class="career-results" hidden>
+        <section class="career-panel" aria-labelledby="coverage-title">
+          <h2 id="coverage-title" tabindex="-1">Skill gaps</h2>
+          <p class="help" id="coverage-summary"></p>
+          <ul class="career-list" id="skill-coverage"></ul>
+        </section>
+        <section class="career-panel" aria-labelledby="milestone-title">
+          <h2 id="milestone-title">Learning milestones</h2>
+          <p id="plan-goal" class="help"></p>
+          <p id="plan-progress" class="help" role="status"></p>
+          <progress id="progress-meter" aria-label="Milestone completion"></progress>
+          <ol class="career-list" id="milestones"></ol>
+          <div class="career-actions">
+            <button type="button" class="button" id="plan-download">Download plan text</button>
+            <button type="button" class="button" id="plan-print">Print / save plan PDF</button>
+          </div>
+          <p class="help" id="plan-export-status" role="status"></p>
+        </section>
+      </div>
+    </div>
+
+    <section id="showcase" hidden aria-label="Portfolio and résumé">
+      <p class="career-panel" id="showcase-empty"></p>
+      <div class="career-results" id="showcase-content" hidden>
+        <section class="career-panel" aria-labelledby="portfolio-title">
+          <h2 id="portfolio-title">Project portfolio</h2>
+          <p class="help">Choose public repositories to include. GitHub language and topic labels describe each repository.</p>
+          <div class="career-actions">
+            <button type="button" class="button" id="portfolio-download">Download portfolio text</button>
+            <button type="button" class="button" id="portfolio-print">Print / save portfolio PDF</button>
+            <a href="#resume-title">View résumé</a>
+          </div>
+          <ul id="portfolio-projects" class="career-list"></ul>
+          <details id="portfolio-more" hidden>
+            <summary></summary>
+            <ul id="portfolio-additional" class="career-list"></ul>
+          </details>
+        </section>
+        <section class="career-panel" aria-labelledby="resume-title">
+          <h2 id="resume-title" tabindex="-1">Project résumé</h2>
+          <p class="help">Review the selected projects and explain your own contribution before applying.</p>
+          <div id="career-resume"></div>
+          <div class="career-actions">
+            <button type="button" class="button" id="career-download">Download résumé text</button>
+            <button type="button" class="button" id="career-print">Print / save résumé PDF</button>
+          </div>
+          <p class="help" id="career-export-status" role="status"></p>
+        </section>
+      </div>
+    </section>
+
+    <div id="interview" hidden>
     <section class="source-panel" id="sources" aria-labelledby="sources-title" hidden>
       <div class="panel-header">
         <div>
@@ -117,6 +222,10 @@
               </div>
               <label for="notes">Your answer notes</label>
               <textarea id="notes" rows="5" autocomplete="off" dir="auto" placeholder="What I did, how I did it, and what happened"></textarea>
+              <div id="gap-next-panel" class="gap-next" hidden>
+                <label for="gap-next">Next step for this gap</label>
+                <textarea id="gap-next" rows="3" autocomplete="off" dir="auto" placeholder="What evidence will I find or build?"></textarea>
+              </div>
             </section>
           </div>
         </section>
@@ -137,6 +246,8 @@
       <p id="download-error" class="evidence-note" role="alert" hidden></p>
       <div id="packet-body"></div>
     </section>
+    </div>
+    <article id="career-print-document" hidden aria-label="Print document"></article>
     <noscript><p class="empty">Enable JavaScript to use the workspace.</p></noscript>
     <p id="announcement" class="visually-hidden" role="status"></p>
   </main>
@@ -147,6 +258,14 @@
       <button type="button" class="button" id="cancel-discard" autofocus>Keep draft</button>
       <button type="button" class="button primary" id="confirm-discard">Discard draft</button>
     </div>
+  </dialog>
+  <dialog id="clear-career-dialog" aria-labelledby="clear-career-title">
+    <h2 id="clear-career-title">Clear saved career data?</h2>
+    <p>This removes plans, imported repository evidence, and milestone progress saved by SkillBridge in this browser.</p>
+    <form class="dialog-actions" method="dialog">
+      <button class="button" value="cancel" autofocus>Keep data</button>
+      <button class="button primary" value="clear">Clear data</button>
+    </form>
   </dialog>
 </body>
 </html>

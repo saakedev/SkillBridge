@@ -13,7 +13,7 @@ const ui = Object.fromEntries([
   'workbench-tab', 'sources-tab', 'packet-tab', 'workbench', 'sources', 'requirements', 'resume', 'review',
   'load-example', 'clear', 'empty', 'empty-title', 'empty-sources', 'progress', 'sample', 'queue-list',
   'active', 'position', 'active-status', 'active-title', 'next', 'evidence-note', 'candidates', 'gap', 'skip',
-  'practice-question', 'follow-up', 'notes', 'packet', 'packet-title', 'packet-summary', 'packet-body',
+  'practice-question', 'follow-up', 'notes', 'gap-next', 'gap-next-panel', 'packet', 'packet-title', 'packet-summary', 'packet-body',
   'download', 'download-error', 'print', 'discard-dialog', 'cancel-discard', 'confirm-discard', 'announcement',
 ].map(id => [id, document.getElementById(id)]));
 
@@ -118,7 +118,7 @@ function currentRow() {
 }
 
 function hasWork(row) {
-  return row.notes.trim() || row.attachment !== undefined || row.gap || row.skipped || row.review;
+  return row.notes.trim() || row.nextStep?.trim() || row.attachment !== undefined || row.gap || row.skipped || row.review;
 }
 
 function retainDraft(row, ambiguous) {
@@ -465,6 +465,8 @@ function renderWorkbench() {
   ui['practice-question'].textContent = prompt.question;
   ui['follow-up'].textContent = prompt.follow;
   if (ui.notes.value !== row.notes) ui.notes.value = row.notes;
+  ui['gap-next-panel'].hidden = row.skipped || row.attachment !== undefined;
+  ui['gap-next'].value = row.nextStep ?? '';
 }
 
 function showView(view, focus = false) {
@@ -492,7 +494,7 @@ function packetEntries() {
 }
 
 function removedNotes() {
-  return [...archive.values()].filter(row => row.notes.trim());
+  return [...archive.values()].filter(row => row.notes.trim() || row.nextStep?.trim());
 }
 
 function addPacketField(item, name, value, tag = 'p', className = '') {
@@ -518,6 +520,7 @@ function renderPacket() {
     item.append(element('h3', 'packet-criterion', (index + 1) + '. ' + row.quote));
     if (proof !== undefined) addPacketField(item, status, proof, 'blockquote');
     else item.append(element('p', 'packet-label', status));
+    if (proof === undefined && row.nextStep?.trim()) addPacketField(item, 'Next step for this gap', row.nextStep, 'p', 'packet-notes');
     addPacketField(item, 'Practice question', prompt.question);
     addPacketField(item, 'Follow-up', prompt.follow);
     addPacketField(item, 'Your answer notes', row.notes.trim() ? row.notes : 'No notes yet.', 'p', 'packet-notes');
@@ -529,7 +532,8 @@ function renderPacket() {
     for (const row of archived) {
       const item = element('article', 'packet-item');
       item.append(element('h4', 'packet-criterion', row.quote));
-      addPacketField(item, 'Your answer notes', row.notes, 'p', 'packet-notes');
+      if (row.notes.trim()) addPacketField(item, 'Your answer notes', row.notes, 'p', 'packet-notes');
+      if (row.nextStep?.trim()) addPacketField(item, 'Next step for this gap', row.nextStep, 'p', 'packet-notes');
       section.append(item);
     }
     content.append(section);
@@ -544,15 +548,17 @@ function packetText() {
     sections.push([
       (index + 1) + '. Requirement\n' + row.source,
       status + (proof === undefined ? '' : '\n' + proof),
+      proof === undefined && row.nextStep?.trim() ? 'Next step for this gap\n' + row.nextStep : '',
       'Practice question\n' + prompt.question,
       'Follow-up\n' + prompt.follow,
       'Your answer notes\n' + (row.notes.trim() ? row.notes : 'No notes yet.'),
-    ].join('\n\n'));
+    ].filter(Boolean).join('\n\n'));
   }
   const archived = removedNotes();
   if (archived.length) {
     sections.push('Notes from removed requirements\n\n' +
-      archived.map(row => row.source + '\n\n' + row.notes).join('\n\n'));
+      archived.map(row => [row.source, row.notes.trim() && row.notes,
+        row.nextStep?.trim() && 'Next step for this gap\n' + row.nextStep].filter(Boolean).join('\n\n')).join('\n\n'));
   }
   return sections.join('\n\n---\n\n') + '\n';
 }
@@ -634,6 +640,12 @@ ui.notes.addEventListener('input', () => {
   pinned = true;
   showStatus(row);
   renderQueue();
+});
+ui['gap-next'].addEventListener('input', () => {
+  const row = currentRow();
+  if (!row) return;
+  row.nextStep = ui['gap-next'].value;
+  pinned = true;
 });
 ui['load-example'].addEventListener('click', () => requestReset(sample));
 ui.clear.addEventListener('click', () => requestReset({ requirements: '', resume: '' }));
