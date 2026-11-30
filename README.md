@@ -1,6 +1,10 @@
 # SkillBridge
 
-[SkillBridge V2](https://saake.dev/lab/skillbridge/) — Build an interview prep packet from pasted job requirements and résumé excerpts. Attach verbatim evidence, identify gaps, and use practice questions and follow-ups to write your own answer notes. Download the packet as text or print it to PDF. Drafts stay in the current browser tab. Browse the [V2 source](./v2/).
+[SkillBridge V2](./v2/) builds a learning plan from your target role and available time. Optionally enter a GitHub username to pull public repository languages and topics when you request an evidence refresh. Track milestones, select projects for a portfolio and résumé, and download or print each work sample. Your plan, imported evidence, and progress are saved in this browser and can be cleared from the app.
+
+The interview workspace uses pasted requirements and résumé excerpts to attach verbatim evidence, mark gaps and write next steps, and rehearse answers. Download the prep packet as text or print it to PDF. Interview drafts stay in the current tab and are cleared on reload.
+
+[Hosted Lab edition](https://saake.dev/lab/skillbridge/)
 
 ## V2 quickstart
 
@@ -13,8 +17,9 @@ python -m http.server 8000 --directory v2
 Run the regression tests with Node.js 18 or newer and installed Google Chrome. Set `CHROME_PATH` to a Chrome or Chromium executable to use a different browser binary.
 
 ```sh
-npm ci --prefix v2/tests
-npm test --prefix v2/tests
+cd v2/tests
+npm ci
+npm test
 ```
 
 ## V1 project context
