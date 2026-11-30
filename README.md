@@ -2,7 +2,7 @@
 
 [SkillBridge V2](./v2/) builds a learning plan from your target role and available time. Optionally enter a GitHub username to pull public repository languages and topics when you request an evidence refresh. Track milestones, select projects for a portfolio and résumé, and download or print each work sample. Your plan, imported evidence, and progress are saved in this browser and can be cleared from the app.
 
-Create a public portfolio link from the repositories you select. The URL fragment carries only their public GitHub addresses. The visitor view lists those repositories and links to GitHub. Anyone with the link can open it. Existing links keep the selected addresses.
+Create a public portfolio link from the repositories you select. The URL fragment carries only the original public GitHub repository references. When available, the visitor page shows GitHub-reported source languages by share of code bytes, the license, and the last push date. Links to the source repositories stay visible offline. Anyone with the link can open it. Existing links keep the selected addresses.
 
 If a GitHub refresh fails temporarily, the app labels the saved evidence with its retrieval date. A confirmed GitHub 404 retires that evidence and disables new portfolio exports based on it. Evidence changes and clearing saved career data apply across open tabs.
 
