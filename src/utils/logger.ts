@@ -108,7 +108,7 @@ class Logger {
         ...payload,
         environment: process.env.NODE_ENV || 'development',
         userAgent: typeof window !== 'undefined' ? window.navigator.userAgent : 'server',
-        url: typeof window !== 'undefined' ? window.location.href : 'server',
+        url: typeof window !== 'undefined' ? window.location.pathname : 'server',
         timestamp_ms: Date.now() // For performance tracking
       }
     };

@@ -103,8 +103,7 @@ export function withTraceId<P extends object>(
       // Log page view
       logUserAction('page_view', {
         component: componentName,
-        url: window.location.href,
-        referrer: document.referrer
+        url: window.location.pathname
       });
 
       logger.info(`Component mounted: ${componentName}`, {

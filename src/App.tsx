@@ -77,8 +77,7 @@ function App() {
         width: window.innerWidth,
         height: window.innerHeight
       },
-      url: window.location.href,
-      referrer: document.referrer
+      url: window.location.pathname
     }, 'App');
 
     // Log any unhandled errors (but throttle MCP errors)
@@ -207,6 +206,8 @@ function App() {
                       } 
                     />
                     
+                    <Route path="/auth/error" element={<AuthCallback failed />} />
+
                     {/* Public profile routes */}
                     <Route 
                       path="/profile/:username" 

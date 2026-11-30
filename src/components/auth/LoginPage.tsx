@@ -2,12 +2,10 @@ import React from 'react';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 
-const API_BASE_URL = process.env.REACT_APP_API_URL || 'https://skillbridge-career-dev.web.app';
+import { getGitHubLoginUrl } from '../../services/authSession';
 
 export const LoginPage: React.FC = () => {
-  const handleGitHubLogin = () => {
-    window.location.href = `${API_BASE_URL}/api/auth/github`;
-  };
+  const loginUrl = getGitHubLoginUrl();
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 flex items-center justify-center px-4">
@@ -26,7 +24,8 @@ export const LoginPage: React.FC = () => {
           <CardContent className="space-y-6">
             <div className="space-y-4">
               <Button 
-                onClick={handleGitHubLogin}
+                disabled={!loginUrl}
+                onClick={() => { if (loginUrl) window.location.assign(loginUrl); }}
                 className="w-full bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white border-0"
                 size="lg"
               >
@@ -36,6 +35,7 @@ export const LoginPage: React.FC = () => {
                 Connect GitHub & Start Free
               </Button>
               
+              {!loginUrl && <p role="status" className="text-center text-sm text-gray-300">GitHub sign-in is unavailable here.</p>}
               <p className="text-center text-sm text-gray-400">
                 🔒 Secure OAuth • No password required • Free forever
               </p>

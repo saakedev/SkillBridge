@@ -224,6 +224,12 @@ test('synthetic sign-in and protected CRUD against isolated PostgreSQL', { timeo
   assert.equal(await prisma.userSession.count({ where: { userId: session.user.id } }), 0);
   assert.equal((await request('/api/auth/me', { token: renewed.accessToken })).status, 401);
   if (process.env.SKILLBRIDGE_TEST_CHROME) await checkChrome(t, env, dir);
+  if (process.env.SKILLBRIDGE_TEST_BROWSER_ORIGIN) {
+    const { checkBrowserOAuth } = require('./support/browser-oauth.cjs');
+    await t.test('compiled React OAuth exchange, rotation and logout in Chrome', async () => {
+      await checkBrowserOAuth(prisma, env);
+    });
+  }
 });
 
 async function checkChrome(t, env, dir) {
