@@ -1,38 +1,22 @@
 {
-  "name": "skillbridge-singularity",
-  "version": 2,
-  "builds": [
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "create-react-app",
+  "buildCommand": "CI=false npm run build",
+  "outputDirectory": "build",
+  "rewrites": [
     {
-      "src": "package.json",
-      "use": "@vercel/static-build",
-      "config": {
-        "distDir": "dist"
-      }
-    }
-  ],
-  "routes": [
-    {
-      "src": "/api/mcp/(.*)",
-      "dest": "/api/mcp/$1"
+      "source": "/auth/callback",
+      "destination": "/index.html"
     },
     {
-      "src": "/auth/(.*)",
-      "dest": "/auth/$1"
-    },
-    {
-      "src": "/(.*)",
-      "dest": "/index.html"
+      "source": "/((?!api(?:/|$)|auth(?:/|$)|static(?:/|$)).*)",
+      "destination": "/index.html"
     }
   ],
   "env": {
     "REACT_APP_SINGULARITY_MODE": "production",
     "REACT_APP_EVOLUTION_ENABLED": "true",
     "REACT_APP_AUTONOMOUS_OPTIMIZATION": "true"
-  },
-  "functions": {
-    "app/api/**/*.js": {
-      "runtime": "nodejs18.x"
-    }
   },
   "headers": [
     {
