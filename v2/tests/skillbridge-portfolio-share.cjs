@@ -44,6 +44,7 @@ after(async () => {
 
 async function session(t, options = {}) {
   const context = await browser.newContext(options);
+  await context.route('https://api.github.com/repos/**', route => route.abort('internetdisconnected'));
   t.after(() => context.close());
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
@@ -86,7 +87,9 @@ test('shares only human-selected public repositories into a fresh Chrome context
   await setup(page, origin + '/');
   assert.equal(await output(page).isVisible(), false);
   await page.getByRole('checkbox', { name: 'Include exclude-me' }).uncheck();
-  await page.locator('#share-selection').getByText(account + '/selected-two').waitFor();
+  const selection = page.locator('#share-selection');
+  await selection.getByText(account + '/exclude-me', { exact: true }).waitFor({ state: 'detached' });
+  await selection.getByText(account + '/selected-two').waitFor();
   assert.doesNotMatch(await page.locator('#share-selection').textContent(), /exclude-me|synthetic-private/);
   await control(page).click();
   const href = await output(page).inputValue();
@@ -109,7 +112,10 @@ test('shares only human-selected public repositories into a fresh Chrome context
   assert.equal(await recipient.evaluate(() => localStorage.length), 0);
   assert.equal(await recipient.locator('#main, #showcase, #career-resume, #interview').count(), 0);
   assert.equal(await recipient.evaluate(() => document.documentElement.scrollWidth), 320);
-  assert.ok(requests.every(url => new URL(url).origin === origin));
+  assert.deepEqual(requests.filter(url => new URL(url).origin !== origin).sort(), [
+    'https://api.github.com/repos/' + account + '/selected-one',
+    'https://api.github.com/repos/' + account + '/selected-two',
+  ]);
   assert.ok(requests.every(url => !/(?:career|\/app\.js)/.test(new URL(url).pathname)));
   assert.deepEqual(errors, []);
   if (process.argv.includes('--visual')) {
@@ -156,7 +162,7 @@ test('updates link controls after selection changes and retires cached evidence 
   assert.equal(await other.locator('#share-url').inputValue(), '');
   const recipient = await session(t);
   await recipient.goto(savedLink);
-  await recipient.locator('#public-projects').getByRole('link', { name: account + '/selected-one' }).waitFor();
+  await recipient.locator('#public-projects a[href$="/selected-one"]').waitFor();
   assert.match(await recipient.locator('#public-portfolio-availability').textContent(), /ask the sender for an updated link/i);
 });
 
@@ -270,4 +276,119 @@ test('rejects missing, stale, oversized and malicious fragments without reflecti
     assert.equal(await page.evaluate(() => window.bad), undefined);
   }
   assert.deepEqual(failures, []);
+});
+
+const apiOrigin = 'https://api.github.com/repos/';
+const richMetadata = full_name => ({
+  full_name, private: false, visibility: 'public', pushed_at: '2026-11-03T21:00:00Z',
+  license: { spdx_id: 'MIT', name: 'Synthetic unvetted license name' },
+  description: '<img src=x onerror=window.bad=1>', owner: { name: 'Synthetic Person Name', location: 'Synthetic City' },
+  readme: 'Synthetic raw README', html_url: 'https://attacker.invalid/',
+});
+
+test('shows structured GitHub evidence and source links immediately in a narrow visitor view', async t => {
+  const page = await session(t, { viewport: { width: 320, height: 760 } });
+  const refs = ['fixture-share/toolkit', 'fixture-share/docs-site', 'fixture-share/starter'];
+  const seen = [];
+  let active = 0;
+  let peak = 0;
+  let release;
+  const wait = new Promise(resolve => { release = resolve; });
+  t.after(release);
+  await page.route(apiOrigin + '**', async route => {
+    const ref = route.request().url().slice(apiOrigin.length);
+    seen.push(ref);
+    assert.equal(route.request().method(), 'GET');
+    assert.equal(route.request().headers().authorization, undefined);
+    assert.equal(route.request().headers().referer, undefined);
+    active++;
+    peak = Math.max(peak, active);
+    await wait;
+    await new Promise(resolve => setTimeout(resolve, 30));
+    active--;
+    await route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: ref.endsWith('/languages')
+      ? { TypeScript: 750, CSS: 150, '<img src=x>': 100, Python: -1 } : richMetadata(ref) });
+  });
+  await page.goto(origin + '/portfolio.html#portfolio-v1=' + refs.join(','));
+  await page.getByRole('heading', { name: 'toolkit', exact: true }).waitFor();
+  assert.equal(await page.getByRole('link', { name: /view source/i }).count(), 3);
+  await page.getByText('Loading GitHub details…').first().waitFor();
+  release();
+
+  const toolkit = page.locator('#public-projects > li').filter({ has: page.getByRole('heading', { name: 'toolkit', exact: true }) });
+  await toolkit.getByText('TypeScript 75%', { exact: true }).waitFor();
+  for (const item of ['CSS 15%', 'Other 10%', 'MIT']) await toolkit.getByText(item, { exact: true }).waitFor();
+  assert.equal(await toolkit.locator('time').getAttribute('datetime'), '2026-11-03');
+  assert.equal(await toolkit.getByRole('link').getAttribute('href'), 'https://github.com/fixture-share/toolkit');
+  await page.getByText('TypeScript 75%', { exact: true }).nth(2).waitFor();
+  assert.deepEqual(seen.sort(), refs.flatMap(ref => [ref, ref + '/languages']).sort());
+  assert.ok(peak <= 2, 'GitHub request concurrency is bounded');
+  assert.doesNotMatch(await page.locator('#public-projects').innerText(), /Synthetic|<img|README/);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+  if (process.argv.includes('--visual')) {
+    await page.screenshot({ path: path.join(os.tmpdir(), 'skillbridge-evidence-mobile.png') });
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.screenshot({ path: path.join(os.tmpdir(), 'skillbridge-evidence-desktop.png') });
+  }
+});
+
+test('keeps source links offline and stops queued requests when GitHub rate-limits', async t => {
+  const offline = await session(t, { viewport: { width: 320, height: 760 } });
+  await offline.goto(origin + '/portfolio.html#portfolio-v1=fixture-share/toolkit,fixture-share/docs-site');
+  await offline.getByText(/GitHub details unavailable/).first().waitFor();
+  assert.equal(await offline.getByRole('link', { name: /view source/i }).count(), 2);
+  assert.equal(await offline.locator('time, .public-language-bar').count(), 0);
+  assert.equal(await offline.evaluate(() => document.documentElement.scrollWidth), 320);
+  if (process.argv.includes('--visual')) {
+    await offline.screenshot({ path: path.join(os.tmpdir(), 'skillbridge-evidence-offline.png') });
+  }
+
+  const page = await session(t);
+  const seen = [];
+  await page.route(apiOrigin + '**', async route => {
+    const ref = route.request().url().slice(apiOrigin.length);
+    seen.push(ref);
+    if (ref.endsWith('/removed')) await new Promise(resolve => setTimeout(resolve, 100));
+    return route.fulfill({ status: ref.endsWith('/removed') ? 404 : 429,
+      headers: { 'access-control-allow-origin': '*', 'retry-after': '75' }, json: {} });
+  });
+  await page.goto(origin + '/portfolio.html#portfolio-v1=fixture-share/removed,fixture-share/limited,fixture-share/queued');
+  await page.getByText(/no longer available at this public address/i).waitFor();
+  await page.getByText(/GitHub is limiting requests/i).nth(1).waitFor();
+  assert.deepEqual(seen.sort(), ['fixture-share/limited', 'fixture-share/removed']);
+  assert.equal(await page.getByRole('link', { name: /view source/i }).count(), 3);
+});
+
+test('withholds metadata for private or mismatched responses and renders approved partial details', async t => {
+  const page = await session(t);
+  const seen = [];
+  await page.route(apiOrigin + '**', route => {
+    const ref = route.request().url().slice(apiOrigin.length);
+    seen.push(ref);
+    const data = richMetadata(ref);
+    if (ref.endsWith('/private')) data.private = true;
+    if (ref.endsWith('/moved')) data.full_name = 'different/repo';
+    if (ref.endsWith('/partial')) data.license.spdx_id = '<script>secret</script>';
+    const status = ref.endsWith('/languages') ? 503 : 200;
+    return route.fulfill({ status, headers: { 'access-control-allow-origin': '*' }, json: data });
+  });
+  await page.goto(origin + '/portfolio.html#portfolio-v1=fixture-share/private,fixture-share/moved,fixture-share/partial');
+  await page.getByText(/no longer available at this public address/i).nth(1).waitFor();
+  await page.getByText('Language breakdown unavailable.').waitFor();
+  assert.deepEqual(seen.sort(), ['fixture-share/moved', 'fixture-share/partial', 'fixture-share/partial/languages', 'fixture-share/private']);
+  assert.equal(await page.locator('#public-projects time').count(), 1);
+  await page.getByText('License not identified').waitFor();
+  assert.doesNotMatch(await page.locator('#public-projects').textContent(), /secret|Synthetic/);
+});
+
+test('renders metadata and language bytes from the live public GitHub API', { skip: !process.argv.includes('--live') }, async t => {
+  const page = await session(t);
+  const path = apiOrigin + 'mdn/dom-examples';
+  await page.context().unroute('https://api.github.com/repos/**');
+  await page.context().route(apiOrigin + '**', route =>
+    [path, path + '/languages'].includes(route.request().url()) ? route.continue() : route.abort());
+  await page.goto(origin + '/portfolio.html#portfolio-v1=mdn/dom-examples');
+  await page.locator('#public-projects time').waitFor({ timeout: 15000 });
+  await page.locator('#public-projects .public-language-bar').waitFor({ timeout: 15000 });
+  assert.equal(await page.getByRole('link', { name: /view source/i }).getAttribute('href'), 'https://github.com/mdn/dom-examples');
 });
