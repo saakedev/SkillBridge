@@ -8,7 +8,9 @@
   <meta name="color-scheme" content="light">
   <title>SkillBridge · Career workspace</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20rx='6'%20fill='%23133230'/%3E%3Cpath%20d='M8%2023V9h7v14m3-7h6v7'%20fill='none'%20stroke='%23d9f78d'%20stroke-width='2.5'%20stroke-linejoin='round'/%3E%3C/svg%3E">
+  <script src="./portfolio-share.js"></script>
   <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./portfolio-share.css">
   <script src="./app.js" defer></script>
   <script src="./career-data.js" defer></script>
   <script src="./career.js" defer></script>
@@ -127,6 +129,22 @@
             <summary></summary>
             <ul id="portfolio-additional" class="career-list"></ul>
           </details>
+          <section id="portfolio-share" aria-labelledby="share-title">
+            <h3 id="share-title">Share a public portfolio</h3>
+            <p class="help" id="share-terms">The link contains only the selected GitHub repository addresses. Anyone with the link can open it. Shared copies keep their original selection.</p>
+            <ul id="share-selection" aria-label="Repositories included in the link" hidden></ul>
+            <p id="share-status" class="help" role="status"></p>
+            <button type="button" class="button primary" id="share-create" aria-describedby="share-terms share-status" disabled>Create public link</button>
+            <div id="share-result" hidden>
+              <label for="share-url">Public portfolio link</label>
+              <input type="text" id="share-url" readonly autocomplete="off" spellcheck="false">
+              <div class="career-actions">
+                <button type="button" id="share-copy" class="button">Copy link</button>
+                <a id="share-preview" target="_blank" rel="noopener noreferrer">Open visitor view <span class="visually-hidden">(opens in a new tab)</span></a>
+              </div>
+              <p id="share-feedback" class="help" role="status"></p>
+            </div>
+          </section>
         </section>
         <section class="career-panel" aria-labelledby="resume-title">
           <h2 id="resume-title" tabindex="-1">Project résumé</h2>

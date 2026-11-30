@@ -2,6 +2,10 @@
 
 [SkillBridge V2](./v2/) builds a learning plan from your target role and available time. Optionally enter a GitHub username to pull public repository languages and topics when you request an evidence refresh. Track milestones, select projects for a portfolio and résumé, and download or print each work sample. Your plan, imported evidence, and progress are saved in this browser and can be cleared from the app.
 
+Create a public portfolio link from the repositories you select. The URL fragment carries only their public GitHub addresses. The visitor view lists those repositories and links to GitHub. Anyone with the link can open it. Existing links keep the selected addresses.
+
+If a GitHub refresh fails temporarily, the app labels the saved evidence with its retrieval date. A confirmed GitHub 404 retires that evidence and disables new portfolio exports based on it. Evidence changes and clearing saved career data apply across open tabs.
+
 The interview workspace uses pasted requirements and résumé excerpts to attach verbatim evidence, mark gaps and write next steps, and rehearse answers. Download the prep packet as text or print it to PDF. Interview drafts stay in the current tab and are cleared on reload.
 
 [Hosted Lab edition](https://saake.dev/lab/skillbridge/)
