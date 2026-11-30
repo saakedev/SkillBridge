@@ -16,7 +16,7 @@ interface QuizData {
 }
 
 export const OnboardingQuiz: React.FC = () => {
-  const { user, refreshUserData } = useAuth();
+  const { user, updateProfile } = useAuth();
   const navigate = useNavigate();
   const [currentStep, setCurrentStep] = useState(1);
   const [loading, setLoading] = useState(false);
@@ -97,64 +97,12 @@ export const OnboardingQuiz: React.FC = () => {
         return;
       }
 
-      // Prepare and sanitize profile data
-      const profileData = {
+      await updateProfile({
         currentRole: quizData.currentRole.trim(),
         targetRole: quizData.targetRole.trim(),
-        experienceLevel: quizData.experienceLevel.trim(),
-        techStack: quizData.techStack.map(tech => tech.trim()).filter(tech => tech.length > 0),
-        careerGoal: quizData.primaryGoals.join(', ').trim(),
-        learningStyle: quizData.learningStyle.trim(),
-        timeCommitment: quizData.timeCommitment.trim()
-      };
-
-      // Additional validation
-      if (profileData.careerGoal.length > 500) {
-        alert('Career goals are too long. Please keep them under 500 characters.');
-        return;
-      }
-
-      // Create profile using the new API endpoint
-      const API_BASE_URL = process.env.REACT_APP_API_URL || 'https://skillbridge-career-dev.web.app';
-      const token = localStorage.getItem('accessToken');
-      
-      if (!token) {
-        alert('Authentication token not found. Please sign in again.');
-        window.location.href = '/login';
-        return;
-      }
-      
-      const response = await fetch(`${API_BASE_URL}/profilesCreate`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify(profileData)
+        experienceLevel: quizData.experienceLevel,
+        careerGoals: quizData.primaryGoals,
       });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        console.error('Profile creation error:', errorData);
-        
-        if (response.status === 401) {
-          alert('Your session has expired. Please sign in again.');
-          window.location.href = '/login';
-          return;
-        } else if (response.status === 409) {
-          alert('You already have a profile. Redirecting to dashboard...');
-          window.location.href = '/dashboard';
-          return;
-        } else {
-          throw new Error(errorData.error || 'Failed to create profile');
-        }
-      }
-
-      const result = await response.json();
-      console.log('✅ Profile created successfully:', result);
-
-      // Refresh user data to include the new profile
-      await refreshUserData();
 
       // Show the Aha! moment instead of going directly to dashboard
       setShowAhaMoment(true);
