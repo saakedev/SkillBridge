@@ -2,32 +2,191 @@
 
 (() => {
   const byId = id => document.getElementById(id);
-  const storageKey = 'skillbridge-career-v1';
+  const legacyKey = 'skillbridge-career-v1';
+  const storageKey = 'skillbridge-career-v2';
+  // A clear switches the active key so an old tab cannot make its snapshot active again.
+  const generationKey = storageKey + ':generation';
+  const stateKey = value => storageKey + ':' + value;
   const blank = () => ({ profile: null, evidence: {}, progress: {}, selections: {}, nextSteps: {} });
   let state = blank();
+  let generation = 'initial';
+  let savedText = null;
+  let memoryOnly = false;
   let storageMessage = '';
-  let refreshStatus = '';
   let pending;
+  const pendingWrites = new Set();
+
+  function readStore() {
+    const epoch = localStorage.getItem(generationKey) ?? 'initial';
+    const raw = localStorage.getItem(stateKey(epoch)) ??
+      (epoch === 'initial' ? localStorage.getItem(legacyKey) : null);
+    return { epoch, raw };
+  }
+
+  function decode(raw) {
+    try {
+      const saved = JSON.parse(raw);
+      const profile = saved?.profile;
+      if (profile && Object.hasOwn(careerRoles, profile.role) &&
+          typeof profile.username === 'string' && (!profile.username || githubName.test(profile.username))) {
+        return { ...blank(), ...saved };
+      }
+    } catch {
+      storageMessage = 'Saved career data could not be read in this browser.';
+    }
+    return blank();
+  }
 
   try {
-    const saved = JSON.parse(localStorage.getItem(storageKey));
-    if (saved?.profile && Object.hasOwn(careerRoles, saved.profile.role) &&
-        (saved.profile.username === '' || githubName.test(saved.profile.username))) {
-      state = { ...state, ...saved };
-    }
+    const { epoch, raw } = readStore();
+    generation = epoch;
+    savedText = raw;
+    state = decode(raw);
   } catch {
+    memoryOnly = true;
     storageMessage = 'Saved career data could not be read in this browser.';
   }
 
-  function save() {
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(state));
-      storageMessage = '';
-    } catch {
-      storageMessage = 'This browser could not save changes. They are available until you leave this page.';
-    }
-    byId('storage-status').textContent = storageMessage;
+  function adopt({ epoch, raw }) {
+    if (epoch === generation && raw === savedText) return;
+    const didClear = epoch !== generation || raw === null;
+    const previous = state.profile;
+    state = decode(raw);
+    generation = epoch;
+    savedText = raw;
+    if (didClear || previous?.username !== state.profile?.username) pending = undefined;
+    if (didClear) storageMessage = 'Saved career data cleared.';
+    if (didClear || JSON.stringify(previous) !== JSON.stringify(state.profile)) fillForm();
+    printDocument.replaceChildren();
+    render();
   }
+
+  function syncStore() {
+    if (memoryOnly) return;
+    try {
+      adopt(readStore());
+    } catch {
+      memoryOnly = true;
+    }
+  }
+
+  function queueStoreWrite(update) {
+    let result;
+    function commit() {
+      if (pendingWrites.delete(commit)) result = update();
+      return result;
+    }
+    pendingWrites.add(commit);
+    return navigator.locks ? navigator.locks.request(storageKey, commit) : commit();
+  }
+
+  // A navigation can end the page before its queued lock callback runs.
+  window.addEventListener('pagehide', () => {
+    for (const commit of pendingWrites) commit();
+  });
+
+  function save(change, expected = generation) {
+    return queueStoreWrite(() => {
+      syncStore();
+      if (expected !== generation || change(state) === false) return false;
+      try {
+        if (memoryOnly) throw new Error();
+        const raw = JSON.stringify(state);
+        const key = stateKey(generation);
+        localStorage.setItem(key, raw);
+        if ((localStorage.getItem(generationKey) ?? 'initial') !== expected) {
+          localStorage.removeItem(key);
+          syncStore();
+          return false;
+        }
+        savedText = raw;
+        if (generation === 'initial') localStorage.removeItem(legacyKey);
+        storageMessage = '';
+      } catch {
+        storageMessage = 'This browser could not save changes. They are available until you leave this page.';
+      }
+      byId('storage-status').textContent = storageMessage;
+      return true;
+    });
+  }
+
+  function resetStore() {
+    return queueStoreWrite(() => {
+      try {
+        const previous = readStore().epoch;
+        const epoch = crypto.randomUUID();
+        localStorage.setItem(generationKey, epoch);
+        adopt({ epoch, raw: null });
+        localStorage.removeItem(stateKey(previous));
+        localStorage.removeItem(legacyKey);
+        memoryOnly = false;
+      } catch {
+        state = blank();
+        pending = undefined;
+        fillForm();
+        printDocument.replaceChildren();
+        storageMessage = 'This browser blocked access to saved career data.';
+        render();
+      }
+    });
+  }
+
+  window.addEventListener('storage', event => {
+    if (event.storageArea === localStorage &&
+        (event.key === generationKey || event.key === stateKey(generation) || event.key === null)) syncStore();
+  });
+  window.addEventListener('pageshow', syncStore);
+
+  function publishPortfolioChange() {
+    window.dispatchEvent(new Event('skillbridge:portfolio-change'));
+  }
+
+  function snapshotNote() {
+    const result = snapshot();
+    if (!result) return '';
+    const label = result.status === 'cached'
+      ? 'Cached GitHub evidence · latest refresh failed · retrieved '
+      : 'GitHub evidence snapshot · retrieved ';
+    return label + result.fetchedAt.slice(0, 10) + ' (UTC).';
+  }
+
+  function evidenceState(current = state, username = current.profile?.username) {
+    return username && Object.hasOwn(current.evidence, username) ? current.evidence[username] : null;
+  }
+
+  function snapshot() {
+    const result = evidenceState();
+    if (!result || result.status === 'not-found' || !Array.isArray(result.repos) ||
+        typeof result.fetchedAt !== 'string' || !Number.isFinite(Date.parse(result.fetchedAt))) return null;
+    const username = state.profile.username;
+    const repos = result.repos.filter(repo => typeof repo?.name === 'string' &&
+      (!Object.hasOwn(repo, 'private') || repo.private === false) &&
+      (!Object.hasOwn(repo, 'owner') || repo.owner?.login === username)).map(repo => ({
+      ...repo, private: false, fork: repo.fork ?? false, owner: { login: username },
+    }));
+    return {
+      repos: publicRepositories(repos, username),
+      status: result.status === 'cached' ? 'cached' : 'snapshot',
+      fetchedAt: new Date(result.fetchedAt).toISOString(),
+    };
+  }
+
+  function selectedProjects(result) {
+    const ranked = rankedRepos(result);
+    const selection = state.selections[planKey()] ?? ranked.slice(0, 3).map(repo => repo.name);
+    return ranked.filter(repo => selection.includes(repo.name));
+  }
+
+  window.getSkillBridgePortfolio = () => {
+    syncStore();
+    const result = snapshot();
+    if (!result) return null;
+    const { username } = state.profile;
+    const projects = selectedProjects(result).map(repo => ({ name: repo.name, url: repoLink(username, repo) }));
+    return projects.length ? { username, projects, evidence: {
+      status: result.status, fetchedAt: result.fetchedAt,
+    } } : null;
+  };
 
   function make(tag, value) {
     const node = document.createElement(tag);
@@ -75,14 +234,9 @@
     });
   }
 
-  function planKey() {
-    const { role, username } = state.profile;
+  function planKey(profile = state.profile) {
+    const { role, username } = profile;
     return role + ':' + username;
-  }
-
-  function snapshot() {
-    const account = state.profile?.username;
-    return account && Object.hasOwn(state.evidence, account) ? state.evidence[account] : null;
   }
 
   function assessment() {
@@ -151,13 +305,15 @@
       context.append(task);
       row.append(make('h3', (matches.length ? 'Strengthen ' : 'Build evidence for ') + name),
         meta, context, make('p', 'Done when you can show this. ' + check), link(resourceLabel, resource),
-        action('Mark ' + name + ' milestone complete', (state.progress[planId] ?? []).includes(key), checked => {
-          const completed = new Set(state.progress[planId]);
-          if (checked) completed.add(key);
-          else completed.delete(key);
-          state.progress[planId] = [...completed];
-          save();
-          updateProgress();
+        action('Mark ' + name + ' milestone complete', (state.progress[planId] ?? []).includes(key), async checked => {
+          const written = await save(current => {
+            if (!current.profile || planKey(current.profile) !== planId) return false;
+            const completed = new Set(current.progress[planId]);
+            if (checked) completed.add(key);
+            else completed.delete(key);
+            current.progress[planId] = [...completed];
+          });
+          if (written && state.profile) updateProgress();
         }));
       if (!matches.length) {
         const label = make('label', 'Your next step for ' + name);
@@ -167,9 +323,12 @@
         field.maxLength = 500;
         field.value = state.nextSteps[planId]?.[key] ?? '';
         field.addEventListener('input', () => {
-          state.nextSteps[planId] ??= {};
-          state.nextSteps[planId][key] = field.value;
-          save();
+          const value = field.value;
+          save(current => {
+            if (!current.profile || planKey(current.profile) !== planId) return false;
+            current.nextSteps[planId] ??= {};
+            current.nextSteps[planId][key] = value;
+          });
         });
         label.append(field);
         row.append(label);
@@ -204,33 +363,36 @@
   }
 
   function exportEntries(type) {
+    if (!state.profile) return null;
     const { role, username, goal, hours } = state.profile;
     const { title } = careerRoles[role];
+    const result = snapshot();
+    const provenance = snapshotNote();
     if (type === 'plan') {
       const id = planKey();
       const skills = assessment();
       return {
         heading: 'Learning plan',
         subtitle: [title, hours + ' hours per week', goal].filter(Boolean).join(' · '),
+        provenance: provenance || 'Public GitHub evidence unavailable.',
         entries: skills.map(({ key, matches }) => {
           const [name, , , resource, resourceUrl, task, check] = careerSkills[key];
           return { title: name, lines: [
             (state.progress[id] ?? []).includes(key) ? 'Complete (self-reported)' : 'Open',
             ...matches.map(({ repo, signal }) => 'Evidence · ' + repoLink(username, repo) + ' (' + signal + ')'),
-            !matches.length && (snapshot() ? 'No signal observed in the imported sample' : 'Public evidence unavailable'),
+            !matches.length && (result ? 'No signal observed in the imported sample' : 'Public evidence unavailable'),
             task, check, resource + ' · ' + resourceUrl,
             state.nextSteps[id]?.[key]?.trim() && 'My next step · ' + state.nextSteps[id][key].trim(),
           ].filter(Boolean) };
         }),
       };
     }
-    const result = snapshot();
-    const ranked = rankedRepos(result);
-    const selection = state.selections[planKey()] ?? ranked.slice(0, 3).map(repo => repo.name);
+    if (!result) return null;
     return {
       heading: type === 'portfolio' ? 'Project portfolio' : 'Project résumé',
       subtitle: title + ' · GitHub @' + username,
-      entries: ranked.filter(repo => selection.includes(repo.name)).map(repo => ({
+      provenance,
+      entries: selectedProjects(result).map(repo => ({
         title: repo.name,
         url: repoLink(username, repo),
         lines: type === 'portfolio' ? repoFacts(repo) : [
@@ -245,10 +407,11 @@
   }
 
   function renderDocument(documentData, container, showHeading = true) {
-    const { heading, subtitle, entries } = documentData;
+    const { heading, subtitle, provenance, entries } = documentData;
     container.replaceChildren();
     if (showHeading) container.append(make('h2', heading));
     container.append(make('p', subtitle));
+    if (showHeading && provenance) container.append(make('p', provenance));
     for (const entry of entries) {
       const section = make('section');
       const title = make('h3');
@@ -260,24 +423,34 @@
     }
   }
 
+  const showcaseProvenance = make('p');
+  showcaseProvenance.className = 'help';
+  byId('portfolio-title').after(showcaseProvenance);
+
   function renderShowcase() {
     const result = snapshot();
+    const unavailable = evidenceState()?.status === 'not-found';
+    showcaseProvenance.textContent = snapshotNote();
     byId('showcase-empty').hidden = Boolean(result?.repos.length);
-    byId('showcase-empty').textContent = result
-      ? 'This public sample has no eligible repositories to include.'
-      : 'Save a GitHub username in Career plan and refresh evidence to build your project portfolio and résumé.';
+    byId('showcase-empty').textContent = unavailable
+      ? 'GitHub username not found. The previous snapshot was removed. Check the username in Career plan and refresh.'
+      : result ? 'This public sample has no eligible repositories to include.'
+        : 'Save a GitHub username in Career plan and refresh evidence to build your project portfolio and résumé.';
     byId('showcase-content').hidden = !result?.repos.length;
-    if (!result?.repos.length) return;
-    const { username } = state.profile;
-    const id = planKey();
-    const ranked = rankedRepos(result);
     const choices = byId('portfolio-projects');
-    const selection = new Set(state.selections[id] ?? ranked.slice(0, 3).map(repo => repo.name));
-    const ordered = [...ranked].sort((a, b) => Number(selection.has(b.name)) - Number(selection.has(a.name)));
     const more = byId('portfolio-more');
     const remainder = byId('portfolio-additional');
     choices.replaceChildren();
     remainder.replaceChildren();
+    if (!result?.repos.length) {
+      renderResume();
+      return;
+    }
+    const { username } = state.profile;
+    const id = planKey();
+    const ranked = rankedRepos(result);
+    const selection = new Set(selectedProjects(result).map(repo => repo.name));
+    const ordered = [...ranked].sort((a, b) => Number(selection.has(b.name)) - Number(selection.has(a.name)));
     more.hidden = ordered.length <= 3;
     more.open = false;
     more.querySelector('summary').textContent = 'Browse ' + (ordered.length - 3) + ' more repositories';
@@ -286,12 +459,20 @@
       const title = make('h3');
       title.append(link(repo.name, repoLink(username, repo)));
       row.append(title, ...repoFacts(repo).map(fact => make('p', fact)),
-        action('Include ' + repo.name, selection.has(repo.name), checked => {
-          if (checked) selection.add(repo.name);
-          else selection.delete(repo.name);
-          state.selections[id] = [...selection];
-          save();
-          renderResume();
+        action('Include ' + repo.name, selection.has(repo.name), async checked => {
+          const written = await save(current => {
+            if (!current.profile || planKey(current.profile) !== id) return false;
+            const latest = snapshot();
+            if (!latest?.repos.some(project => project.name === repo.name)) return false;
+            const chosen = new Set(selectedProjects(latest).map(project => project.name));
+            if (checked) chosen.add(repo.name);
+            else chosen.delete(repo.name);
+            current.selections[id] = [...chosen];
+          });
+          if (written) {
+            renderResume();
+            publishPortfolioChange();
+          }
         }));
       (index < 3 ? choices : remainder).append(row);
     }
@@ -301,10 +482,10 @@
   function renderResume() {
     const data = exportEntries('resume');
     const output = byId('career-resume');
-    if (data.entries.length) renderDocument(data, output, false);
+    if (data?.entries.length) renderDocument(data, output, false);
     else output.replaceChildren(make('p', 'Select at least one repository to create a project résumé.'));
     for (const id of ['portfolio-download', 'portfolio-print', 'career-download', 'career-print']) {
-      byId(id).disabled = !data.entries.length;
+      byId(id).disabled = !data?.entries.length;
     }
   }
 
@@ -313,12 +494,13 @@
     const username = state.profile?.username;
     byId('refresh-evidence').hidden = !username;
     byId('refresh-evidence').disabled = !username || Boolean(pending);
+    const evidence = evidenceState();
+    const status = pending ? 'Fetching public repositories for @' + username + '…' : evidence?.message;
     const saved = result && username
       ? result.repos.length + ' eligible public repositories from the latest ' + sampleLimit +
-        ' account repositories, ordered by last push · @' + username + ' · ' +
-        new Date(result.fetchedAt).toLocaleDateString() + '. Forks and templates excluded.'
+        ' account repositories, ordered by last push · @' + username + '. Forks and templates excluded.'
       : '';
-    byId('github-status').textContent = [refreshStatus, saved].filter(Boolean).join(' ');
+    byId('github-status').textContent = [status, snapshotNote(), saved].filter(Boolean).join(' ');
     if (pending && !result) byId('coverage-summary').textContent = 'Fetching public repositories from GitHub…';
   }
 
@@ -329,14 +511,20 @@
     byId('career-onboarding').classList.toggle('has-plan', Boolean(state.profile));
     byId('storage-status').textContent = storageMessage;
     if (state.profile) renderPlan();
+    else {
+      byId('skill-coverage').replaceChildren();
+      byId('milestones').replaceChildren();
+      byId('plan-goal').textContent = '';
+    }
     renderRefresh();
     renderShowcase();
+    publishPortfolioChange();
   }
 
   const form = byId('career-form');
   const userField = byId('github-user');
   userField.addEventListener('input', () => userField.setCustomValidity(''));
-  form.addEventListener('submit', event => {
+  form.addEventListener('submit', async event => {
     event.preventDefault();
     const username = userField.value.trim().toLowerCase();
     if (username && !githubName.test(username)) {
@@ -344,41 +532,62 @@
       userField.reportValidity();
       return;
     }
-    if (username !== state.profile?.username) {
-      pending = undefined;
-      refreshStatus = '';
-    }
-    userField.value = username;
-    state.profile = {
+    const profile = {
       role: byId('target-role').value,
       hours: byId('weekly-hours').valueAsNumber,
       username,
       goal: byId('career-goal').value.trim(),
     };
-    save();
-    render();
+    if (await save(current => { current.profile = profile; })) {
+      if (pending?.username !== username) pending = undefined;
+      fillForm();
+      render();
+      form.dispatchEvent(new Event('skillbridge:plan-saved'));
+    }
   });
 
   async function refreshEvidence() {
-    const username = state.profile.username;
-    pending = fetchPublicEvidence(username);
-    const request = pending;
-    refreshStatus = 'Fetching public repositories for @' + username + '…';
+    syncStore();
+    const username = state.profile?.username;
+    if (!username || pending) return;
+    const epoch = generation;
+    const startedAt = performance.timeOrigin + performance.now();
+    const request = { username };
+    pending = request;
     renderRefresh();
+    let result;
     try {
-      const evidence = await request;
-      if (pending !== request) return;
-      state.evidence[username] = evidence;
-      refreshStatus = '';
-      save();
+      result = await fetchPublicEvidence(username);
     } catch (error) {
-      if (pending !== request) return;
-      refreshStatus = error instanceof SyntaxError ? 'GitHub returned an unexpected response. Try again later.' : error.message;
-    } finally {
-      if (pending === request) {
-        pending = undefined;
-        render();
+      result = {
+        status: 'failed',
+        message: error instanceof SyntaxError ? 'GitHub returned an unexpected response. Try again later.' : error.message,
+      };
+    }
+    if (pending !== request) return;
+    await save(current => {
+      if (pending !== request || current.profile?.username !== username) return false;
+      const previous = evidenceState(current, username);
+      if (result.status === 'not-found') {
+        if (previous?.verifiedAt > startedAt || (previous?.status === 'not-found' && previous.startedAt > startedAt)) return false;
+        result.message = 'GitHub username not found. Previous evidence was removed. Check the username and refresh.';
+        for (const role of Object.keys(careerRoles)) delete current.selections[role + ':' + username];
+      } else {
+        if (previous?.startedAt > startedAt) return false;
+        if (result.status === 'snapshot') {
+          result.verifiedAt = startedAt;
+        } else if (previous?.status === 'not-found') {
+          result = { status: 'not-found', message: 'Account still unverified. ' + result.message };
+        } else {
+          const cached = snapshot();
+          if (cached) result = { ...cached, status: 'cached', message: result.message, verifiedAt: previous.verifiedAt };
+        }
       }
+      current.evidence[username] = { ...result, startedAt };
+    }, epoch);
+    if (pending === request) {
+      pending = undefined;
+      render();
     }
   }
 
@@ -390,12 +599,13 @@
     userField.value = 'mdn';
     userField.setCustomValidity('');
     byId('career-goal').value = '';
+    form.addEventListener('skillbridge:plan-saved', () => {
+      refreshEvidence();
+      const title = byId('coverage-title');
+      title.focus({ preventScroll: true });
+      title.scrollIntoView({ block: 'start' });
+    }, { once: true });
     form.requestSubmit();
-    if (!state.profile) return;
-    refreshEvidence();
-    const title = byId('coverage-title');
-    title.focus({ preventScroll: true });
-    title.scrollIntoView({ block: 'start' });
   });
 
   const clearDialog = byId('clear-career-dialog');
@@ -403,26 +613,18 @@
     clearDialog.returnValue = '';
     clearDialog.showModal();
   });
-  clearDialog.addEventListener('close', () => {
+  clearDialog.addEventListener('close', async () => {
     if (clearDialog.returnValue !== 'clear') return;
-    state = blank();
-    pending = undefined;
-    refreshStatus = '';
-    form.reset();
-    userField.setCustomValidity('');
-    try {
-      localStorage.removeItem(storageKey);
-      storageMessage = 'Saved career data cleared.';
-    } catch {
-      storageMessage = 'This browser blocked access to saved career data.';
-    }
-    render();
-    byId('target-role').focus();
+    await resetStore();
+    if (!state.profile) byId('target-role').focus();
   });
 
   function downloadDocument(type) {
-    const { heading, subtitle, entries } = exportEntries(type);
-    const text = [heading, subtitle, ...entries.map(entry =>
+    syncStore();
+    const data = exportEntries(type);
+    if (!data?.entries.length) return;
+    const { heading, subtitle, provenance, entries } = data;
+    const text = [heading, subtitle, provenance, ...entries.map(entry =>
       [entry.title, ...entry.lines, entry.url].filter(Boolean).join('\n'))].join('\n\n') + '\n';
     const status = byId(type === 'plan' ? 'plan-export-status' : 'career-export-status');
     let url;
@@ -447,23 +649,32 @@
   for (const [prefix, type] of [['plan', 'plan'], ['portfolio', 'portfolio'], ['career', 'resume']]) {
     byId(prefix + '-download').addEventListener('click', () => downloadDocument(type));
     byId(prefix + '-print').addEventListener('click', () => {
+      syncStore();
+      if (!exportEntries(type)?.entries.length) return;
       printType = type;
       window.print();
     });
   }
   window.addEventListener('beforeprint', () => {
-    if (!state.profile || document.body.dataset.workspace === 'interview') return;
-    const type = printType || (document.body.dataset.workspace === 'showcase' && snapshot() ? 'resume' : 'plan');
-    renderDocument(exportEntries(type), printDocument);
+    if (document.body.dataset.workspace === 'interview') return;
+    syncStore();
+    printDocument.replaceChildren();
+    const type = printType || (document.body.dataset.workspace === 'showcase' ? 'resume' : 'plan');
+    const data = exportEntries(type);
+    if (data?.entries.length) renderDocument(data, printDocument);
   });
   window.addEventListener('afterprint', () => { printType = undefined; });
 
-  if (state.profile) {
+  function fillForm() {
+    form.reset();
+    userField.setCustomValidity('');
+    if (!state.profile) return;
     byId('target-role').value = state.profile.role;
     byId('weekly-hours').value = state.profile.hours;
     byId('career-goal').value = state.profile.goal;
     userField.value = state.profile.username;
   }
+  fillForm();
   document.body.dataset.workspace = 'career';
   render();
 })();

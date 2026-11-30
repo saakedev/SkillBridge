@@ -76,16 +76,17 @@ async function fetchPublicEvidence(username) {
   url.search = new URLSearchParams({ type: 'owner', sort: 'pushed', per_page: sampleLimit });
   let response;
   try {
-    response = await fetch(url, { credentials: 'omit', signal: AbortSignal.timeout(10000) });
+    response = await fetch(url, { credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(10000) });
   } catch {
     throw new Error('Could not reach GitHub. Check your connection and try again.');
   }
   if (response.status === 403 || response.status === 429) {
     throw new Error('GitHub is limiting this request. If you reached the public rate limit, wait before trying again.');
   }
-  if (response.status === 404) throw new Error('GitHub username not found. Check the spelling and save the plan again.');
+  if (response.status === 404) return { status: 'not-found' };
   if (!response.ok) throw new Error('GitHub is temporarily unavailable. Try again later.');
   return {
+    status: 'snapshot',
     repos: publicRepositories(await response.json(), username),
     fetchedAt: new Date().toISOString(),
   };

@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "test": "node --test ./skillbridge.cjs"
+    "test": "node --test ./skillbridge.cjs ./skillbridge-portfolio-share.cjs"
   },
   "engines": {
     "node": ">=18"
