@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 
 interface MCPCallOptions {
@@ -39,9 +39,10 @@ export function usePersonalizedMCP<T = any>(
   } = options;
 
   const getCacheKey = useCallback(() => {
+    if (cacheDuration === 0) return '';
     if (cacheKey) return cacheKey;
     return `${mcpFunction.name}_${JSON.stringify(params)}_${user?.id || 'anonymous'}`;
-  }, [mcpFunction.name, params, user?.id, cacheKey]);
+  }, [mcpFunction.name, params, user?.id, cacheKey, cacheDuration]);
 
   const getFromCache = useCallback((key: string) => {
     const cached = mcpCache.get(key);
@@ -52,6 +53,7 @@ export function usePersonalizedMCP<T = any>(
   }, []);
 
   const setCache = useCallback((key: string, data: any) => {
+    if (!key) return;
     mcpCache.set(key, {
       data,
       timestamp: Date.now(),
@@ -60,8 +62,9 @@ export function usePersonalizedMCP<T = any>(
   }, [cacheDuration]);
 
   const callMCP = useCallback(async () => {
+    if (!user) return;
     const key = getCacheKey();
-    
+
     // Check cache first
     const cachedData = getFromCache(key);
     if (cachedData) {
@@ -104,12 +107,7 @@ export function usePersonalizedMCP<T = any>(
           currentRole: profile?.currentRole,
           targetRole: profile?.targetRole,
           experienceLevel: profile?.experienceLevel,
-          careerGoals: profile?.careerGoal ? [profile.careerGoal] : [],
-          skills: profile?.techStack?.map(skill => ({
-            name: skill,
-            proficiency: 'intermediate', // Default proficiency
-            source: 'profile'
-          })) || []
+          careerGoals: profile?.careerGoals ?? []
         };
 
         // Add user context as the last parameter
@@ -150,7 +148,7 @@ export function usePersonalizedMCP<T = any>(
     } finally {
       setLoading(false);
     }
-  }, [mcpFunction, params, includeUserContext, user, getCacheKey, getFromCache, setCache]);
+  }, [mcpFunction, params, includeUserContext, user, profile, getCacheKey, getFromCache, setCache]);
 
   const refetch = useCallback(async () => {
     // Clear cache for this key
@@ -171,121 +169,63 @@ export function usePersonalizedMCP<T = any>(
   };
 }
 
-// Specialized hooks for common MCP operations
+// Use the authenticated API for MCP requests so the session client owns bearer credentials and rotation.
 export function usePersonalizedGitHubAnalysis(username: string) {
-  const { user, profile } = useAuth();
-  
-  return usePersonalizedMCP(
-    // This would be our enhanced MCP function that considers user context
-    async (username: string, userContext?: any) => {
-      // For now, we'll use the existing MCP function
-      // In a real implementation, this would be enhanced to consider user context
-      const response = await fetch('https://us-central1-skillbridge-career-dev.cloudfunctions.net/mcpGithubAnalysis', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('accessToken')}`
-        },
-        body: JSON.stringify({ username, userContext })
-      });
-      
-      if (!response.ok) {
-        throw new Error('Failed to analyze GitHub profile');
-      }
-      
-      return response.json();
-    },
-    [username],
-    {
-      cacheKey: `github_analysis_${username}_${user?.id}`,
-      cacheDuration: 10 * 60 * 1000 // 10 minutes for GitHub data
-    }
-  );
+  const { user, request } = useAuth();
+  const params = useMemo(() => [username], [username]);
+  const run = useCallback(async (username: string, userContext?: unknown) => {
+    if (!username) return null;
+    return postMCP(request, '/api/mcp/github-analysis', { username, userContext });
+  }, [request]);
+  return usePersonalizedMCP(run, params, { cacheKey: 'github_analysis_' + username + '_' + user?.id });
 }
 
 export function usePersonalizedSkillGapAnalysis(username: string, targetRole: string) {
-  const { user, profile } = useAuth();
-  
-  return usePersonalizedMCP(
-    async (username: string, targetRole: string, userContext?: any) => {
-      const response = await fetch('https://us-central1-skillbridge-career-dev.cloudfunctions.net/mcpSkillGapAnalysis', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('accessToken')}`
-        },
-        body: JSON.stringify({ username, targetRole, userContext })
-      });
-      
-      if (!response.ok) {
-        throw new Error('Failed to analyze skill gaps');
-      }
-      
-      return response.json();
-    },
-    [username, targetRole],
-    {
-      cacheKey: `skill_gaps_${username}_${targetRole}_${user?.id}`,
-      cacheDuration: 15 * 60 * 1000 // 15 minutes
-    }
-  );
+  const { user, request } = useAuth();
+  const params = useMemo(() => [username, targetRole], [username, targetRole]);
+  const run = useCallback(async (username: string, targetRole: string, userContext?: unknown) => {
+    if (!username || !targetRole) return null;
+    return postMCP(request, '/api/mcp/skill-gap-analysis', { username, targetRole, userContext });
+  }, [request]);
+  return usePersonalizedMCP(run, params, {
+    cacheKey: 'skill_gaps_' + username + '_' + targetRole + '_' + user?.id, cacheDuration: 15 * 60 * 1000,
+  });
 }
 
 export function usePersonalizedLearningRoadmap(targetRole: string, currentSkills: string[] = []) {
-  const { user, profile } = useAuth();
-  
-  return usePersonalizedMCP(
-    async (targetRole: string, currentSkills: string[], userContext?: any) => {
-      const response = await fetch('https://us-central1-skillbridge-career-dev.cloudfunctions.net/mcpLearningRoadmap', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('accessToken')}`
-        },
-        body: JSON.stringify({ targetRole, currentSkills, userContext })
-      });
-      
-      if (!response.ok) {
-        throw new Error('Failed to generate learning roadmap');
-      }
-      
-      return response.json();
-    },
-    [targetRole, currentSkills],
-    {
-      cacheKey: `roadmap_${targetRole}_${user?.id}`,
-      cacheDuration: 30 * 60 * 1000 // 30 minutes
-    }
-  );
+  const { user, request } = useAuth();
+  // Some callers produce a new array each render. Depend on its contents to avoid duplicate requests.
+  const serializedSkills = JSON.stringify(currentSkills);
+  const params = useMemo(() => [targetRole, JSON.parse(serializedSkills)], [targetRole, serializedSkills]);
+  const run = useCallback(async (targetRole: string, currentSkills: string[], userContext?: unknown) => {
+    if (!targetRole) return null;
+    return postMCP(request, '/api/mcp/learning-roadmap', { targetRole, currentSkills, userContext });
+  }, [request]);
+  return usePersonalizedMCP(run, params, {
+    cacheKey: 'roadmap_' + targetRole + '_' + serializedSkills + '_' + user?.id, cacheDuration: 30 * 60 * 1000,
+  });
 }
 
 export function usePersonalizedResumeAnalysis(resumeContent?: string) {
-  const { user, profile } = useAuth();
-  
-  return usePersonalizedMCP(
-    async (resumeContent: string, userContext?: any) => {
-      const response = await fetch('https://us-central1-skillbridge-career-dev.cloudfunctions.net/mcpResumeAnalysis', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('accessToken')}`
-        },
-        body: JSON.stringify({ resumeContent, userContext })
-      });
-      
-      if (!response.ok) {
-        throw new Error('Failed to analyze resume');
-      }
-      
-      return response.json();
-    },
-    [resumeContent || ''],
-    {
-      includeUserContext: true,
-      cacheKey: resumeContent ? `resume_analysis_${user?.id}` : undefined,
-      cacheDuration: 20 * 60 * 1000 // 20 minutes
-    }
-  );
+  const { request } = useAuth();
+  const params = useMemo(() => [resumeContent || ''], [resumeContent]);
+  const run = useCallback(async (resumeContent: string, userContext?: unknown) => {
+    if (!resumeContent.trim()) return null;
+    return postMCP(request, '/api/mcp/resume-analysis', { resumeContent, userContext });
+  }, [request]);
+  return usePersonalizedMCP(run, params, { cacheKey: '', cacheDuration: 0 });
+}
+
+async function postMCP(
+  request: ReturnType<typeof useAuth>['request'],
+  path: string,
+  body: Record<string, unknown>,
+) {
+  const response = await request(path, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error('The career analysis service is unavailable.');
+  return response.json();
 }
 
 // Clear all MCP cache (useful for logout or profile changes)

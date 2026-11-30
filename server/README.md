@@ -41,7 +41,7 @@ Keep the public frontend and API on the same site so the browser will send the H
 4. Use Authorization: Bearer for protected HTTP routes. Access tokens last 15 minutes. POST /api/auth/refresh with the current refreshToken in JSON and replace both tokens after each successful rotation. Serialize refresh requests. Refresh tokens expire after seven days and a successful rotation starts a new seven-day window.
 5. POST /api/auth/logout with an access token. An optional legacy refreshToken field selects the authenticated session for logout. Omit that field to end all sessions for the authenticated user.
 
-The legacy callback in src/components/auth/AuthCallback.tsx expects token and refresh in the URL and must be updated to perform step 3 before authenticated release. The server retains the authenticated /me, /refresh, /logout and user, profile, skill, dashboard, and MCP routes. The /me response includes profile, skills, and user identity fields. Previous demo credentials and JWTs are invalid. The recovered MCP routes still return local fixture results.
+The authenticated React app under src/ now follows this exchange flow. Set `REACT_APP_AUTH_API_ORIGIN` at build time to the API origin without a path. The browser permits HTTPS origins and HTTP loopback origins. An unset or invalid origin disables sign-in. The public static `v2/` app requires no auth configuration. The access token is held in memory. The rotating refresh token is kept in origin-scoped `sessionStorage` so the same tab can reload, and is cleared on sign-out or rejected renewal. The dashboard uses the profile returned by `/api/auth/me` to choose onboarding or the dashboard. Auth API requests stay on the configured API origin. The server retains the authenticated /me, /refresh, /logout and user, profile, skill, dashboard, and MCP routes. The /me response includes profile, skills, and user identity fields. Previous demo credentials and JWTs are invalid. The recovered MCP routes still return local fixture results. Private GitHub repository activity, legacy profile preferences, full account export, and roadmap progress writes require backend support beyond this auth integration.
 
 ## Existing PostgreSQL installations
 
@@ -57,3 +57,24 @@ The hardening migration revokes existing sessions and replaces plaintext refresh
 ## Synthetic tests
 
 Run npm test from this directory. It builds the real server, starts disposable PostgreSQL on loopback, applies the migrations, and exercises auth and protected API routes with synthetic records and a stubbed GitHub HTTP adapter. It needs the embedded PostgreSQL binaries for the host OS and a writable temporary directory. No external database or GitHub credentials are required. Set SKILLBRIDGE_TEST_CHROME to a Chrome executable to also inspect the real production entry point in headless Chrome against the fixture database. The test suite does not verify live GitHub OAuth, production cookie delivery, proxy logging, or external MCP services.
+
+### Browser OAuth regression checks
+
+From the repository root, run the browser client tests with:
+
+~~~sh
+npm ci
+npm test -- --watchAll=false --runInBand --runTestsByPath src/__tests__/browser-auth.test.tsx
+~~~
+
+For the full Chrome check, install the existing browser test runner with npm ci --prefix v2/tests and the server dependencies with npm ci --prefix server. Build the React app for a free loopback port, then run the server suite with that same origin and a local Chrome executable. For example, in PowerShell:
+
+~~~powershell
+$env:REACT_APP_AUTH_API_ORIGIN = 'http://127.0.0.1:43139'
+npm run build
+$env:SKILLBRIDGE_TEST_BROWSER_ORIGIN = $env:REACT_APP_AUTH_API_ORIGIN
+$env:SKILLBRIDGE_TEST_CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
+npm test --prefix server
+~~~
+
+The Chrome test serves only the compiled local build. It stubs the OAuth provider, uses real one-time cookies and disposable PostgreSQL, and blocks browser requests to other origins. It checks clean callback URLs, exchange replay rejection, refresh on reload, and server session revocation on logout. Its loopback transport does not substitute for staging validation of the HTTPS proxy, Secure cookies, or live GitHub OAuth.

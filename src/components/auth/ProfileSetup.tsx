@@ -4,8 +4,6 @@ import { useAuth } from '../../contexts/AuthContext';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 
-const API_BASE_URL = process.env.REACT_APP_API_URL || 'https://skillbridge-career-dev.web.app';
-
 interface ProfileData {
   currentRole: string;
   targetRole: string;
@@ -18,7 +16,7 @@ interface ProfileData {
 }
 
 export const ProfileSetup: React.FC = () => {
-  const { user } = useAuth();
+  const { user, updateProfile } = useAuth();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [step, setStep] = useState(1);
@@ -62,22 +60,12 @@ export const ProfileSetup: React.FC = () => {
   const handleSubmit = async () => {
     setLoading(true);
     try {
-      const response = await fetch(`${API_BASE_URL}/profiles`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('accessToken')}`
-        },
-        body: JSON.stringify(profileData)
+      await updateProfile({
+        ...profileData,
+        website: profileData.website || undefined,
+        linkedinUrl: profileData.linkedinUrl || undefined,
       });
-
-      if (response.ok) {
-        const updatedProfile = await response.json();
-        console.log('Profile updated successfully:', updatedProfile);
-        navigate('/dashboard');
-      } else {
-        throw new Error('Failed to update profile');
-      }
+      navigate('/dashboard', { replace: true });
     } catch (error) {
       console.error('Profile setup error:', error);
       alert('Failed to save profile. Please try again.');
