@@ -13,6 +13,7 @@ It is a static web app in [`v2/`](./v2/). There is no account, no server of its 
 - Seven roles: frontend, backend, full stack, data science, mobile, DevOps / cloud and machine learning engineer. Each maps to five or six skills with an official learning resource, a proof project and a completion check.
 - Optional GitHub evidence: on request, the browser reads up to 50 of a user's own public, non-fork repositories from the GitHub REST API and matches primary languages and topics to the role's skills. The app states that labels are not proof of proficiency or authorship.
 - Milestones ordered gaps first, with time estimates at your weekly pace, progress tracking and next-step notes. Download the plan as text or print it to PDF.
+- Proof checks: on request, the browser reads the README, top-level files and language breakdown of up to five of those repositories (at most 15 API requests, cached by last push, stops at the rate limit) and shows, under each milestone, which signals of its "done when" check were found, with links to the matching file or README. These are automated hints, not a verdict.
 - If GitHub is unreachable or rate-limited, saved evidence is labelled with its retrieval date; a confirmed 404 retires it.
 
 **Portfolio & résumé** (`#/portfolio`)
@@ -20,10 +21,12 @@ It is a static web app in [`v2/`](./v2/). There is no account, no server of its 
 - Create a public portfolio link. The URL fragment holds only the selected repository addresses; the visitor page (`portfolio.html`) loads each repository's language share, licence and last push from GitHub, and keeps source links usable offline.
 
 **Interview prep** (`#/interview`)
-- Paste a job posting and résumé excerpts. Each requirement is matched to résumé passages with the shared words highlighted; attach evidence, mark gaps with a next step, and rehearse with template questions and follow-ups.
+- Paste a job posting and résumé excerpts, or import a résumé from a PDF or Word (.docx) file. The file is read in the browser (PDF via a vendored copy of pdf.js in `v2/vendor/pdfjs`, Apache-2.0) and never uploaded.
+- Each requirement is matched to résumé passages with the shared words highlighted; attach evidence, mark gaps with a next step, and rehearse with template questions and follow-ups.
 - Download the prep packet as text or print it to PDF. The draft is saved in this browser until you choose Start blank or Reload sample.
 
 **Everywhere**
+- Each view and interview tab has its own URL (`#/plan`, `#/portfolio`, `#/interview`, `#/interview/job`, `#/interview/packet`), so links, reload and back/forward work.
 - Light and dark themes (system setting by default, or a System / Light / Dark toggle), WCAG AA colour contrast checked by a script, keyboard and screen-reader support, 44px targets, reduced motion and print styles.
 - Plan, progress, interview draft and theme choice live in `localStorage`. Clear saved career data removes the plan, Start blank erases the interview draft, and clearing the browser's site data removes everything. See [`v2/privacy.html`](./v2/privacy.html) for exactly what is stored and sent.
 

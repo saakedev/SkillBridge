@@ -43,12 +43,14 @@
       <p>The career plan is saved with your browser’s <code>localStorage</code>, on this device only, under keys that start with <code>skillbridge-career</code>. It holds:</p>
       <ul>
         <li>the target role, weekly hours, optional career goal and optional GitHub username you enter;</li>
-        <li>the repository evidence from your last GitHub refresh: repository names, primary languages, topics and when they were retrieved;</li>
+        <li>the repository evidence from your last GitHub refresh: repository names, primary languages, topics, last push dates and when they were retrieved;</li>
+        <li>if you run a proof check, for up to five repositories: their top-level file and folder names, language breakdown and README text (cut to 30,000 characters), so results survive a reload;</li>
         <li>which milestones you ticked, the next steps you wrote, and which repositories you chose for your portfolio.</li>
       </ul>
       <p>If you pick Light or Dark with the theme button, that choice is saved under <code>skillbridge-theme</code>. Choosing System removes it.</p>
       <p>The interview workspace saves the job posting, résumé excerpts, attached passages, answer notes and gap next steps you enter under <code>skillbridge-interview-v1</code>, so a reload or a later visit continues where you left off.</p>
       <p>Nothing you type is sent to SkillBridge or to anyone else. There is no SkillBridge server that receives it.</p>
+      <p>When you import a résumé file in Interview prep, the PDF or Word file is read by code in this page (PDF text with a copy of pdf.js served from this site). The file is not uploaded anywhere; only the extracted text is placed in the Résumé excerpts field and saved with the interview draft.</p>
     </section>
 
     <section aria-labelledby="github-title">
@@ -56,6 +58,7 @@
       <p>The app talks to one outside service, GitHub’s public REST API at <code>api.github.com</code>, and only in these cases:</p>
       <ul>
         <li><strong>When you refresh GitHub evidence</strong> (or open the MDN example), your browser requests the public repository list for that username. The request carries the username and nothing else from your plan.</li>
+        <li><strong>When you choose Check proof in repositories</strong>, your browser requests, for up to five of the listed public repositories, the top-level file list, the README and the language breakdown (three requests each, at most 15). Repositories that have not been pushed to since the last check are not requested again.</li>
         <li><strong>When someone opens a shared portfolio link</strong>, their browser requests each listed public repository and its language breakdown from GitHub.</li>
       </ul>
       <p>These requests are sent without cookies or GitHub sign-in and without a referrer. GitHub receives them like any other visit, including your IP address, under <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" rel="noopener noreferrer">GitHub’s privacy statement</a>. Unauthenticated requests are limited by GitHub to 60 an hour per IP address; the app tells you when that limit is reached.</p>
