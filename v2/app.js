@@ -411,7 +411,7 @@ function renderCandidates(row, results, selected) {
     const action = element('button', 'button', 'Add résumé excerpts');
     action.type = 'button';
     action.addEventListener('click', () => {
-      showView('sources');
+      openView('sources');
       ui.resume.focus();
     });
     ui.candidates.append(action);
@@ -482,6 +482,14 @@ function showView(view, focus = false) {
   else if (view === 'packet') ui['packet-title'].focus();
   else (currentRow() ? ui['active-title'] : ui['empty-title']).focus();
 }
+
+// User-initiated changes also update the address bar (see career.js router).
+function openView(view, focus = false) {
+  showView(view, focus);
+  window.SkillBridgeRouter?.interviewView(view);
+}
+
+window.SkillBridgeInterview = { showView };
 
 function packetEntries() {
   return rows.filter(row => !row.skipped).map(row => ({
@@ -604,10 +612,10 @@ function requestReset(source) {
 }
 
 for (const view of ['workbench', 'sources', 'packet']) {
-  ui[view + '-tab'].addEventListener('click', () => showView(view, true));
+  ui[view + '-tab'].addEventListener('click', () => openView(view, true));
 }
-ui.review.addEventListener('click', () => showView('workbench', true));
-ui['empty-sources'].addEventListener('click', () => showView('sources', true));
+ui.review.addEventListener('click', () => openView('workbench', true));
+ui['empty-sources'].addEventListener('click', () => openView('sources', true));
 ui.requirements.addEventListener('input', updateFromSources);
 ui.resume.addEventListener('input', updateFromSources);
 ui.next.addEventListener('click', () => {
@@ -653,7 +661,7 @@ ui['cancel-discard'].addEventListener('click', () => ui['discard-dialog'].close(
 ui['confirm-discard'].addEventListener('click', () => {
   ui['discard-dialog'].close();
   resetDraft(pendingReset);
-  showView(pendingReset === sample ? 'workbench' : 'sources', true);
+  openView(pendingReset === sample ? 'workbench' : 'sources', true);
   announce(pendingReset === sample ? 'Sample reloaded.' : 'Draft discarded.');
 });
 ui.download.addEventListener('click', download);
