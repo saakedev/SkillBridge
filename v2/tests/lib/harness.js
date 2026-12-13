@@ -46,4 +46,16 @@ function suite() {
   return { scenario, host: () => host };
 }
 
-module.exports = { suite };
+// Polls a page function until it returns a truthy value. Playwright's
+// waitForFunction evaluates a string when it polls, which the app's CSP
+// (no 'unsafe-eval') blocks, so poll with evaluate instead.
+async function until(page, predicate, arg, timeout = 5000) {
+  const deadline = Date.now() + timeout;
+  for (;;) {
+    if (await page.evaluate(predicate, arg)) return;
+    if (Date.now() > deadline) throw new Error(`Timed out after ${timeout}ms waiting for ${predicate}`);
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+}
+
+module.exports = { suite, until };

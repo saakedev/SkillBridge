@@ -15,7 +15,7 @@ const ui = Object.fromEntries([
   'active', 'position', 'active-status', 'active-title', 'next', 'evidence-note', 'candidates', 'gap', 'skip',
   'practice-question', 'follow-up', 'notes', 'gap-next', 'gap-next-panel', 'packet', 'packet-title', 'packet-summary', 'packet-body',
   'download', 'download-error', 'print', 'discard-dialog', 'cancel-discard', 'confirm-discard', 'announcement',
-  'draft-status',
+  'draft-status', 'draft-warning',
 ].map(id => [id, document.getElementById(id)]));
 
 const bullet = /^\s*(?:[-*•▪◦‣·–—]|\d+[.)])\s+/u;
@@ -628,8 +628,12 @@ function draftText() {
   });
 }
 
-function showDraftStatus(message) {
+// The status line sits in the Job & résumé panel; a failure is also shown
+// above every interview view so it is seen while working on answers.
+function showDraftStatus(message, warning = false) {
   ui['draft-status'].textContent = message;
+  ui['draft-warning'].textContent = warning ? message : '';
+  ui['draft-warning'].hidden = !warning;
 }
 
 function writeDraft() {
@@ -649,7 +653,7 @@ function writeDraft() {
     draftBlocked = false;
   } catch {
     if (!draftBlocked) {
-      showDraftStatus('This browser could not save your prep. It stays available until you leave this page.');
+      showDraftStatus('This browser could not save your prep. It stays available until you leave this page.', true);
       announce('This browser could not save your prep.');
     }
     draftBlocked = true;
@@ -729,7 +733,7 @@ function loadDraft() {
     savedDraft = localStorage.getItem(draftKey);
     saved = readDraft(savedDraft);
   } catch {
-    showDraftStatus('Your saved prep could not be read in this browser.');
+    showDraftStatus('Your saved prep could not be read in this browser.', true);
   }
   if (saved) restoreDraft(saved);
   else resetDraft(sample);
@@ -745,10 +749,17 @@ window.addEventListener('storage', event => {
   } catch {
     return;
   }
+  // Keep this tab on the requirement it was showing; only the content syncs.
+  const localActive = rows.findIndex(row => row.id === activeId);
+  const wasPinned = pinned;
   cancelSave();
   if (saved) restoreDraft(saved);
   else resetDraft(sample);
   cancelSave();
+  if (saved && wasPinned && rows[localActive]) {
+    activeId = rows[localActive].id;
+    renderWorkbench();
+  }
   announce('Your prep was updated in another tab.');
 });
 window.addEventListener('pagehide', flushSave);
