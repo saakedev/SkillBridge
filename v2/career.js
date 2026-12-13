@@ -256,7 +256,7 @@
     document.body.dataset.workspace = active;
     byId('workspace-heading').textContent = views[active][0];
     byId('workspace-description').textContent = views[active][1];
-    byId('workspace-privacy').textContent = active === 'interview' ? 'Local to this tab' : 'Saved on this device';
+    byId('workspace-privacy').textContent = 'Saved on this device';
     document.title = views[active][0] + ' · SkillBridge';
     if (active === 'interview') window.SkillBridgeInterview?.showView(interviewTab, focus);
     else if (focus) byId('workspace-heading').focus();
