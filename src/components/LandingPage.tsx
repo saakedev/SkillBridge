@@ -13,7 +13,7 @@ export function LandingPage({ onGetStarted, onSignIn }: LandingPageProps) {
     {
       icon: Target,
       title: "Skill gap from your public GitHub",
-      description: "Pick a frontend, backend, full-stack or data science target. SkillBridge checks your public repositories' languages and topics against that role's skill list and links the repositories it counted."
+      description: "Pick a frontend, backend, full-stack, data science, mobile, DevOps / cloud or machine learning engineer target. SkillBridge checks your public repositories' languages and topics against that role's skill list and links the repositories it counted."
     },
     {
       icon: TrendingUp,

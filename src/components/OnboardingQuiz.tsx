@@ -262,14 +262,13 @@ export const OnboardingQuiz: React.FC = () => {
             </div>
             <div className="grid grid-cols-1 gap-3">
               {[
-                { value: 'frontend-developer', label: 'Frontend Developer', desc: 'React, Vue, Angular, UI/UX' },
-                { value: 'backend-developer', label: 'Backend Developer', desc: 'APIs, databases, server architecture' },
-                { value: 'fullstack-developer', label: 'Full Stack Developer', desc: 'Frontend + Backend + DevOps' },
-                { value: 'data-scientist', label: 'Data Scientist', desc: 'ML, AI, data analysis, Python' },
-                { value: 'devops-engineer', label: 'DevOps Engineer', desc: 'CI/CD, cloud, infrastructure' },
-                { value: 'mobile-developer', label: 'Mobile Developer', desc: 'iOS, Android, React Native' },
-                { value: 'tech-lead', label: 'Tech Lead', desc: 'Technical leadership and architecture' },
-                { value: 'engineering-manager', label: 'Engineering Manager', desc: 'Team leadership and management' }
+                { value: 'frontend-developer', label: 'Frontend Developer', desc: 'HTML, CSS, JavaScript, React, TypeScript' },
+                { value: 'backend-developer', label: 'Backend Developer', desc: 'Node, Python, SQL, APIs, Docker' },
+                { value: 'fullstack-developer', label: 'Full Stack Developer', desc: 'React, Node, TypeScript, SQL, AWS' },
+                { value: 'data-scientist', label: 'Data Scientist', desc: 'Python, SQL, pandas, statistics, machine learning' },
+                { value: 'devops-engineer', label: 'DevOps / Cloud Engineer', desc: 'Shell, Docker, CI, Kubernetes, Terraform, AWS' },
+                { value: 'mobile-developer', label: 'Mobile Developer', desc: 'Kotlin, Swift, React Native, Flutter, APIs' },
+                { value: 'ml-engineer', label: 'Machine Learning Engineer', desc: 'Python, machine learning, PyTorch, MLflow, Docker' }
               ].map((role) => (
                 <button
                   key={role.value}
