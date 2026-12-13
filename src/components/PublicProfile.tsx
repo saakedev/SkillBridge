@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useAnalytics, usePageView } from '../hooks/useAnalytics';
 import { User, Github, Share2, Target, TrendingUp, BookOpen, CheckCircle } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Button } from './ui/button';
@@ -43,10 +42,6 @@ const PublicProfile: React.FC<PublicProfileProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [sharing, setSharing] = useState(false);
   const [shareMessage, setShareMessage] = useState<string | null>(null);
-
-  const { trackProfileShare } = useAnalytics();
-
-  usePageView('public_profile', { profileUsername: username });
 
   const traceId = React.useMemo(() =>
     `public-profile-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
@@ -113,11 +108,9 @@ const PublicProfile: React.FC<PublicProfileProps> = ({
       if (navigator.share && (!navigator.canShare || navigator.canShare(shareData))) {
         await navigator.share(shareData);
         logUserAction('profile_shared_native', { username: profileData.username, traceId });
-        await trackProfileShare(profileData.username, 'native');
       } else {
         await navigator.clipboard.writeText(shareUrl);
         logUserAction('profile_shared_clipboard', { username: profileData.username, traceId });
-        await trackProfileShare(profileData.username, 'clipboard');
         setShareMessage('Link copied');
       }
     } catch (err) {
