@@ -5,16 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; connect-src https://api.github.com; base-uri 'none'; object-src 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
-  <meta name="color-scheme" content="light">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#0c2524" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0e2725" media="(prefers-color-scheme: dark)">
   <title>SkillBridge · Career workspace</title>
   <meta name="description" content="Plan what to learn for a developer role, build a portfolio from your public GitHub projects and prepare interview answers. Everything stays in your browser.">
-  <meta name="theme-color" content="#0c2524">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="SkillBridge">
   <meta property="og:title" content="SkillBridge · Career workspace">
   <meta property="og:description" content="Plan what to learn, build a portfolio from public GitHub projects and prepare interview answers in your browser.">
   <meta name="twitter:card" content="summary">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20rx='6'%20fill='%23133230'/%3E%3Cpath%20d='M8%2023V9h7v14m3-7h6v7'%20fill='none'%20stroke='%23d9f78d'%20stroke-width='2.5'%20stroke-linejoin='round'/%3E%3C/svg%3E">
+  <script src="./theme.js"></script>
   <script src="./portfolio-share.js"></script>
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./portfolio-share.css">
@@ -32,7 +34,10 @@
           <a href="https://saake.dev/lab/" aria-label="Back to Lab">Lab</a>
           <span class="brand">SkillBridge</span>
         </div>
-        <span class="privacy" id="workspace-privacy">Saved on this device</span>
+        <div class="topline-end">
+          <span class="privacy" id="workspace-privacy">Saved on this device</span>
+          <button type="button" class="theme-toggle" data-theme-toggle aria-label="Colour theme: System. Change theme"><span class="theme-icon" aria-hidden="true"></span><span data-theme-label>System</span></button>
+        </div>
       </div>
       <div class="intro">
         <div>
@@ -107,6 +112,13 @@
         <section class="career-panel" aria-labelledby="coverage-title">
           <h2 id="coverage-title" tabindex="-1">Skill gaps</h2>
           <p class="help" id="coverage-summary"></p>
+          <div id="proof-actions" hidden>
+            <div class="career-actions">
+              <button type="button" class="button" id="check-proof" aria-describedby="proof-help">Check proof in repositories</button>
+            </div>
+            <p class="help" id="proof-help">Proof checks read the README, top-level files and languages of up to five of your public repositories (up to 15 GitHub requests; GitHub allows 60 an hour without sign-in) and compare them with each milestone's "done when" criterion.</p>
+          </div>
+          <p class="help" id="proof-status" role="status"></p>
           <ul class="career-list" id="skill-coverage"></ul>
         </section>
         <section class="career-panel" aria-labelledby="milestone-title">
@@ -286,6 +298,17 @@
     <noscript><p class="empty">Enable JavaScript to use the workspace.</p></noscript>
     <p id="announcement" class="visually-hidden" role="status"></p>
   </main>
+  <footer class="site-footer">
+    <div class="wrap">
+      <span class="brand-mark">SkillBridge</span>
+      <nav aria-label="About SkillBridge">
+        <a href="./landing.html">About</a>
+        <a href="./privacy.html">Privacy</a>
+        <a href="./terms.html">Terms</a>
+        <a href="https://github.com/saakedev/SkillBridge" target="_blank" rel="noopener noreferrer">Source on GitHub <span class="visually-hidden">(opens in a new tab)</span></a>
+      </nav>
+    </div>
+  </footer>
   <dialog id="discard-dialog" aria-labelledby="discard-title" aria-describedby="discard-message">
     <h2 id="discard-title">Discard this draft?</h2>
     <p id="discard-message">This erases the pasted text, attachments and answer notes saved in this browser.</p>

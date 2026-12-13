@@ -92,10 +92,9 @@ class PreflightChecker {
   private async checkAuthentication(): Promise<{ status: 'pass' | 'fail' | 'warning'; message: string; details?: any }> {
     // Test token validation
     const validToken = 'github_12345_1640995200000_dGVzdF90b2tlbg==';
-    const validRefresh = 'refresh_12345_1640995200000';
     
     // Test valid token
-    const validResult = userDataIsolation.initializeSession(validToken, validRefresh);
+    const validResult = userDataIsolation.initializeSession(validToken);
     if (!validResult) {
       return {
         status: 'fail',
@@ -105,7 +104,7 @@ class PreflightChecker {
     }
 
     // Test invalid token (should fail gracefully)
-    const invalidResult = userDataIsolation.initializeSession('invalid_token', 'invalid_refresh');
+    const invalidResult = userDataIsolation.initializeSession('invalid_token');
     if (invalidResult) {
       return {
         status: 'fail',
@@ -116,7 +115,7 @@ class PreflightChecker {
 
     // Test expired token
     const expiredToken = 'github_12345_1000000000000_dGVzdF90b2tlbg=='; // Very old timestamp
-    const expiredResult = userDataIsolation.initializeSession(expiredToken, validRefresh);
+    const expiredResult = userDataIsolation.initializeSession(expiredToken);
     if (expiredResult) {
       return {
         status: 'fail',

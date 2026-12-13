@@ -74,8 +74,10 @@ function publicRepositories(data, username) {
         repo.owner?.login?.toLowerCase?.() !== username || typeof repo.name !== 'string' ||
         !repoName.test(repo.name) || seen.has(repo.name.toLowerCase())) return [];
     seen.add(repo.name.toLowerCase());
+    const pushed = repo.pushed_at ?? repo.pushedAt;
     return [{
       name: repo.name,
+      pushedAt: typeof pushed === 'string' && Number.isFinite(Date.parse(pushed)) ? new Date(pushed).toISOString() : '',
       language: typeof repo.language === 'string' ? repo.language.slice(0, 60) : '',
       topics: Array.isArray(repo.topics) ? repo.topics.filter(topic =>
         typeof topic === 'string' && /^[a-z\d-]{1,50}$/.test(topic)).slice(0, 20) : [],
@@ -112,5 +114,165 @@ async function fetchPublicEvidence(username) {
     status: 'snapshot',
     repos: publicRepositories(await response.json(), username),
     fetchedAt: new Date().toISOString(),
+  };
+}
+
+// ---- Proof checks ---------------------------------------------------------
+// Each skill's "done when" criterion is broken into signals that can be read
+// from a public repository: top-level file and folder names, README text and
+// GitHub's language breakdown. A signal is found when any of its tests match;
+// the criterion is met when one repository shows every signal. These are
+// automated hints for a reviewer, not a judgement of quality or authorship.
+const proofChecks = {
+  html: [['HTML in the project', { languages: ['html'], files: [/\.html?$/i] }],
+    ['README describes keyboard or accessibility checks', { readme: [/keyboard|accessib|a11y|screen reader|heading order/i] }]],
+  css: [['CSS in the project', { languages: ['css', 'scss', 'sass', 'less'], files: [/\.(s?css|less)$/i] }],
+    ['README shows responsive layouts', { readme: [/responsive|breakpoint|mobile|narrow screen|\b320 ?px|screenshot/i] }]],
+  javascript: [['JavaScript in the project', { languages: ['javascript'], files: [/\.m?js$/i, /^package\.json$/i] }],
+    ['README documents search, filter or empty states', { readme: [/search|filter|empty state|no results/i] }]],
+  react: [['React project setup', { files: [/^package\.json$/i], readme: [/\breact\b/i] }],
+    ['Interaction or component tests', { files: [/^(tests?|__tests__|cypress|e2e|playwright\.config\.[jt]s|vitest\.config\.[jt]s|jest\.config\.[jt]s)$/i], readme: [/npm (run )?test|vitest|jest|testing library|playwright/i] }]],
+  typescript: [['TypeScript configuration', { files: [/^tsconfig(\.[\w-]+)?\.json$/i] }],
+    ['Strict type checking documented', { readme: [/\btsc\b|type-?check|strict mode|"strict"/i] }]],
+  node: [['Node.js package', { files: [/^package\.json$/i] }],
+    ['README shows status codes or validation errors', { readme: [/status code|\b(400|404|422|500)\b|validation|error response/i] }]],
+  python: [['Python in the project', { languages: ['python'], files: [/\.py$/i, /^pyproject\.toml$/i] }],
+    ['Tests for the command', { files: [/^(tests?|pytest\.ini|tox\.ini|conftest\.py)$/i], readme: [/pytest|unittest|python -m test/i] }]],
+  sql: [['Schema or query files', { languages: ['plpgsql', 'tsql', 'plsql'], files: [/\.sql$/i, /^(migrations|schema|db|sql|seeds?)$/i] }],
+    ['README explains the query and its result', { readme: [/\bjoin\b|group by|schema|seed data|query/i] }]],
+  api: [['API description document', { files: [/^(openapi|swagger)\.(ya?ml|json)$/i, /^(openapi|api-docs)$/i], readme: [/openapi|swagger/i] }],
+    ['README lists endpoints and responses', { readme: [/\b(GET|POST|PUT|PATCH|DELETE) \/|endpoint/i] }]],
+  docker: [['Dockerfile or Compose file', { files: [/^(dockerfile|containerfile|docker-compose\.ya?ml|compose\.ya?ml)$/i] }],
+    ['README documents build, start and health check', { readme: [/docker (build|run|compose)|docker-compose up|health ?check/i] }]],
+  aws: [['Infrastructure or deployment files', { files: [/^(template\.ya?ml|serverless\.ya?ml|cdk\.json|samconfig\.toml|infra|infrastructure|terraform)$/i, /\.tf$/i] }],
+    ['README covers architecture, access or cost', { readme: [/architecture|diagram|\biam\b|cost|clean ?up/i] }]],
+  pandas: [['Python or notebook analysis', { languages: ['python', 'jupyter notebook'], files: [/\.(ipynb|py)$/i] }],
+    ['README describes cleaning and row counts', { readme: [/pandas|clean|missing values|duplicates?|row count/i] }]],
+  statistics: [['Data or analysis files', { languages: ['jupyter notebook', 'r'], files: [/\.(ipynb|r|rmd|csv)$/i, /^data$/i] }],
+    ['README states method, result and a limitation', { readme: [/confidence interval|p-value|uncertainty|standard error|hypothesis|limitation/i] }]],
+  ml: [['Model training code or notebook', { languages: ['jupyter notebook', 'python'], files: [/\.ipynb$/i, /^(notebooks|models?|train\.py)$/i] }],
+    ['README reports a held-out metric against a baseline', { readme: [/baseline|accuracy|\bf1\b|precision|recall|\bauc\b|rmse|held-out|test set/i] }]],
+  kotlin: [['Kotlin Android project', { languages: ['kotlin'], files: [/^(build|settings)\.gradle(\.kts)?$/i] }],
+    ['README shows a recording, screenshots or tests', { readme: [/screenshot|recording|\.gif|unit test|instrumented test|gradlew test/i] }]],
+  swift: [['Swift project', { languages: ['swift'], files: [/\.xcodeproj$/i, /^package\.swift$/i] }],
+    ['README shows screenshots or tests', { readme: [/screenshot|xctest|unit test|swift test/i] }]],
+  'react-native': [['React Native app setup', { files: [/^(app\.json|metro\.config\.js|app\.config\.[jt]s)$/i], readme: [/react native|expo/i] }],
+    ['README explains offline testing', { readme: [/offline|airplane|no network|sync/i] }]],
+  flutter: [['Flutter project', { languages: ['dart'], files: [/^pubspec\.yaml$/i] }],
+    ['Widget tests or screenshots', { files: [/^(test|integration_test)$/i], readme: [/flutter test|widget test|screenshot/i] }]],
+  shell: [['Shell scripts', { languages: ['shell'], files: [/\.(sh|bash)$/i, /^(scripts|bin)$/i] }],
+    ['README explains usage and failure exit codes', { readme: [/usage|exit (code|status)|non-zero|health/i] }]],
+  ci: [['CI workflow configuration', { files: [/^(\.github|\.gitlab-ci\.yml|\.circleci|azure-pipelines\.yml|jenkinsfile)$/i] }],
+    ['README links a CI run or badge', { readme: [/actions\/workflows|badge\.svg|\bci\b|continuous integration/i] }]],
+  kubernetes: [['Kubernetes manifests or chart', { files: [/^(k8s|kubernetes|manifests|helm|charts?|deploy(ment)?s?|kustomization\.ya?ml)$/i] }],
+    ['README documents apply, rollout and rollback', { readme: [/kubectl|helm (install|upgrade)|rollout|rollback|readiness/i] }]],
+  terraform: [['Terraform configuration', { languages: ['hcl'], files: [/\.tf$/i, /^(terraform|infra|infrastructure)$/i] }],
+    ['README shows plan and destroy steps', { readme: [/terraform (plan|apply|destroy)/i] }]],
+  pytorch: [['PyTorch dependency or code', { readme: [/pytorch|\btorch\b/i], files: [/^(requirements\.txt|pyproject\.toml|environment\.ya?ml)$/i] }],
+    ['README records the training metric and seed', { readme: [/seed|epoch|accuracy|loss/i] }]],
+  mlflow: [['Experiment tracking setup', { files: [/^(mlruns|mlflow|mlproject)$/i], readme: [/mlflow|weights & biases|wandb|experiment tracking/i] }],
+    ['README explains how to compare runs and load the model', { readme: [/compare (the )?runs|load(ing)? the model|model registry|artifact/i] }]],
+};
+
+const proofRepoLimit = 5;
+
+function proofSignals(skill, facts) {
+  const files = Array.isArray(facts?.files) ? facts.files : [];
+  const readme = typeof facts?.readme === 'string' ? facts.readme : '';
+  const languages = facts?.languages && typeof facts.languages === 'object' ? facts.languages : {};
+  const languageNames = Object.keys(languages).map(name => name.toLowerCase());
+  return (proofChecks[skill] ?? []).map(([label, tests]) => {
+    const language = tests.languages?.find(name => languageNames.includes(name));
+    if (language) {
+      const name = Object.keys(languages).find(key => key.toLowerCase() === language);
+      return { label, found: true, kind: 'language', detail: name };
+    }
+    const file = files.find(entry => tests.files?.some(pattern => pattern.test(entry.name)));
+    if (file) return { label, found: true, kind: 'file', detail: file.name, path: file.name, type: file.type };
+    const match = readme && tests.readme?.map(pattern => pattern.exec(readme)).find(Boolean);
+    if (match) return { label, found: true, kind: 'readme', detail: match[0].trim().slice(0, 40) };
+    return { label, found: false };
+  });
+}
+
+// Picks the checked repository that shows the most signals for a skill.
+function proofFor(skill, factsByRepo) {
+  let best = null;
+  for (const [name, facts] of Object.entries(factsByRepo ?? {})) {
+    const signals = proofSignals(skill, facts);
+    const found = signals.filter(signal => signal.found).length;
+    if (!best || found > best.found) best = { repo: name, facts, signals, found };
+  }
+  if (!best) return null;
+  const total = best.signals.length;
+  return { ...best, total, status: !total ? 'none' : best.found === total ? 'met' : best.found ? 'partial' : 'none' };
+}
+
+class GitHubLimitError extends Error {
+  constructor(resetAt) {
+    super('GitHub is limiting requests.');
+    this.resetAt = resetAt;
+  }
+}
+
+function limitReset(response) {
+  const reset = Number(response.headers.get('x-ratelimit-reset'));
+  return Number.isFinite(reset) && reset > 0 ? new Date(reset * 1000).toISOString() : '';
+}
+
+async function githubJson(path) {
+  let response;
+  try {
+    response = await fetch(new URL(path, 'https://api.github.com'), {
+      credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(8000),
+      headers: { Accept: 'application/vnd.github+json' },
+    });
+  } catch {
+    throw new Error('Could not reach GitHub. Check your connection and try again.');
+  }
+  const remaining = Number(response.headers.get('x-ratelimit-remaining'));
+  if (response.status === 429 || (response.status === 403 && remaining === 0)) throw new GitHubLimitError(limitReset(response));
+  if (response.status === 404) return { data: null, remaining };
+  if (!response.ok) throw new Error('GitHub is temporarily unavailable. Try again later.');
+  return { data: await response.json(), remaining, reset: limitReset(response) };
+}
+
+function decodeBase64Text(value) {
+  const binary = atob(value.replace(/\s/g, ''));
+  const bytes = Uint8Array.from(binary.slice(0, 120000), char => char.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
+
+// Reads one repository's top-level entries, README and language bytes
+// (three requests). Returns null for a repository that disappeared.
+async function fetchRepositoryFacts(username, repo) {
+  const base = '/repos/' + username + '/' + encodeURIComponent(repo.name);
+  const [contents, readme, languages] = await Promise.all([
+    githubJson(base + '/contents/'), githubJson(base + '/readme'), githubJson(base + '/languages'),
+  ]);
+  if (!Array.isArray(contents.data) && contents.data !== null) throw new Error('GitHub returned an unexpected response. Try again later.');
+  const files = (contents.data ?? []).filter(entry => typeof entry?.name === 'string' && entry.name.length <= 200 &&
+    (entry.type === 'file' || entry.type === 'dir')).slice(0, 200).map(entry => ({ name: entry.name, type: entry.type }));
+  let readmeText = '';
+  let readmePath = '';
+  if (readme.data && typeof readme.data.content === 'string' && readme.data.encoding === 'base64' &&
+      typeof readme.data.path === 'string' && !readme.data.path.includes('..')) {
+    try {
+      readmeText = decodeBase64Text(readme.data.content).slice(0, 30000);
+      readmePath = readme.data.path.slice(0, 200);
+    } catch {
+      readmeText = '';
+    }
+  }
+  const languageBytes = {};
+  if (languages.data && typeof languages.data === 'object' && !Array.isArray(languages.data)) {
+    for (const [name, bytes] of Object.entries(languages.data).slice(0, 30)) {
+      if (typeof name === 'string' && name.length <= 60 && Number.isFinite(bytes)) languageBytes[name] = bytes;
+    }
+  }
+  return {
+    pushedAt: repo.pushedAt,
+    files, readme: readmeText, readmePath, languages: languageBytes,
+    remaining: Math.min(...[contents, readme, languages].map(result => result.remaining).filter(Number.isFinite)),
   };
 }
