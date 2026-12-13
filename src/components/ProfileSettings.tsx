@@ -1,296 +1,283 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { 
-  Settings, 
-  Eye, 
-  Copy, 
+import { Link } from 'react-router-dom';
+import {
+  ArrowLeft,
+  Copy,
   ExternalLink,
   Save,
   RefreshCw,
   Globe,
   Lock,
-  User,
-  Github,
-  Award,
-  Target,
-  MapPin,
-  Building,
-  Link as LinkIcon,
-  TrendingUp
+  User
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Button } from './ui/button';
 import { Switch } from './ui/switch';
 import { Input } from './ui/input';
 import { Textarea } from './ui/textarea';
-import { Badge } from './ui/badge';
 import { useAuth } from '../contexts/AuthContext';
 import { logUserAction, logError } from '../utils/logger';
+import { apiUrl } from '../config/env';
 
-interface ProfileVisibilitySettings {
-  isPublic: boolean;
-  showEmail: boolean;
-  showLocation: boolean;
-  showCompany: boolean;
-  showGitHubStats: boolean;
-  showSkills: boolean;
-  showRepositories: boolean;
-  showCareerGoals: boolean;
-  showBio: boolean;
-  showTechStack: boolean;
-  showCareerInsights: boolean;
+/** The profile fields PUT /profilesMe accepts (see updateProfile in functions/index.js). */
+interface ProfileForm {
+  currentRole: string;
+  targetRole: string;
+  experienceLevel: string;
+  techStack: string; // comma-separated in the form, an array on the server
+  careerGoal: string;
+  learningStyle: string;
+  timeCommitment: string;
+  publicProfile: boolean;
 }
 
-interface ProfileCustomization {
-  customBio?: string;
-  customTitle?: string;
-  featuredRepos: string[]; // Repository names to feature
-  customUrl?: string; // Custom URL slug
-  socialLinks: {
-    linkedin?: string;
-    twitter?: string;
-    website?: string;
-  };
-}
+type Option = { value: string; label: string };
+
+// Same values as the onboarding quiz (src/components/OnboardingQuiz.tsx).
+const EXPERIENCE_LEVELS: Option[] = [
+  { value: 'beginner', label: 'Beginner (0-1 years)' },
+  { value: 'intermediate', label: 'Intermediate (1-3 years)' },
+  { value: 'advanced', label: 'Advanced (3-5 years)' },
+  { value: 'expert', label: 'Expert (5+ years)' }
+];
+const TARGET_ROLES: Option[] = [
+  { value: 'frontend-developer', label: 'Frontend Developer' },
+  { value: 'backend-developer', label: 'Backend Developer' },
+  { value: 'fullstack-developer', label: 'Full Stack Developer' },
+  { value: 'data-scientist', label: 'Data Scientist' },
+  { value: 'devops-engineer', label: 'DevOps Engineer' },
+  { value: 'mobile-developer', label: 'Mobile Developer' },
+  { value: 'tech-lead', label: 'Tech Lead' },
+  { value: 'engineering-manager', label: 'Engineering Manager' }
+];
+const LEARNING_STYLES: Option[] = [
+  { value: 'hands-on', label: 'Hands-on Projects' },
+  { value: 'structured', label: 'Structured Courses' },
+  { value: 'reading', label: 'Documentation & Articles' },
+  { value: 'videos', label: 'Video Tutorials' },
+  { value: 'community', label: 'Community Learning' }
+];
+const TIME_COMMITMENTS: Option[] = [
+  { value: '1-2-hours', label: '1-2 hours per week' },
+  { value: '3-5-hours', label: '3-5 hours per week' },
+  { value: '6-10-hours', label: '6-10 hours per week' },
+  { value: '10-plus-hours', label: '10+ hours per week' }
+];
+
+const EMPTY_FORM: ProfileForm = {
+  currentRole: '',
+  targetRole: '',
+  experienceLevel: '',
+  techStack: '',
+  careerGoal: '',
+  learningStyle: '',
+  timeCommitment: '',
+  publicProfile: false
+};
+
+const str = (value: unknown): string => (typeof value === 'string' ? value : '');
+
+const toForm = (profile: any): ProfileForm => ({
+  currentRole: str(profile?.currentRole),
+  targetRole: str(profile?.targetRole),
+  experienceLevel: str(profile?.experienceLevel),
+  techStack: Array.isArray(profile?.techStack) ? profile.techStack.join(', ') : '',
+  careerGoal: str(profile?.careerGoal),
+  learningStyle: str(profile?.learningStyle),
+  timeCommitment: str(profile?.timeCommitment),
+  publicProfile: profile?.preferences?.publicProfile === true
+});
+
+const orNull = (value: string): string | null => (value.trim() ? value.trim() : null);
+
+const toPayload = (form: ProfileForm) => ({
+  currentRole: orNull(form.currentRole),
+  targetRole: orNull(form.targetRole),
+  experienceLevel: orNull(form.experienceLevel),
+  techStack: form.techStack.split(',').map((tech) => tech.trim()).filter(Boolean),
+  careerGoal: orNull(form.careerGoal),
+  learningStyle: orNull(form.learningStyle),
+  timeCommitment: orNull(form.timeCommitment),
+  preferences: { publicProfile: form.publicProfile }
+});
+
+/** Options plus the stored value, so a value set elsewhere is not silently dropped. */
+const withCurrent = (options: Option[], current: string): Option[] =>
+  current && !options.some((option) => option.value === current)
+    ? [...options, { value: current, label: current }]
+    : options;
+
+const authHeaders = (): Record<string, string> => ({
+  'Content-Type': 'application/json',
+  Authorization: `Bearer ${localStorage.getItem('accessToken')}`
+});
+
+const readError = async (response: Response, fallback: string): Promise<string> => {
+  try {
+    const body = await response.json();
+    return typeof body?.error === 'string' ? body.error : fallback;
+  } catch {
+    return fallback;
+  }
+};
+
+const selectClass =
+  'flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2';
 
 const ProfileSettings: React.FC = () => {
-  const { user } = useAuth();
-  const [settings, setSettings] = useState<ProfileVisibilitySettings>({
-    isPublic: false,
-    showEmail: false,
-    showLocation: true,
-    showCompany: true,
-    showGitHubStats: true,
-    showSkills: true,
-    showRepositories: true,
-    showCareerGoals: true,
-    showBio: true,
-    showTechStack: true,
-    showCareerInsights: true
-  });
-  
-  const [customization, setCustomization] = useState<ProfileCustomization>({
-    featuredRepos: [],
-    socialLinks: {}
-  });
-  
+  const { user, refreshUserData } = useAuth();
+  const [form, setForm] = useState<ProfileForm>(EMPTY_FORM);
+  const [savedPublic, setSavedPublic] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [status, setStatus] = useState<{ kind: 'success' | 'error'; message: string } | null>(null);
   const [copied, setCopied] = useState(false);
-  const [availableRepos, setAvailableRepos] = useState<Array<{
-    name: string;
-    description: string;
-    stars: number;
-    language: string;
-  }>>([]);
-  
-  const traceId = React.useMemo(() => 
-    `profile-settings-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`, 
+
+  const traceId = React.useMemo(() =>
+    `profile-settings-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
     []
   );
 
-  const loadProfileSettings = useCallback(async () => {
+  const loadProfile = useCallback(async () => {
     try {
       setLoading(true);
-      
-      // Load existing settings from API
-      const response = await fetch('/api/profile/settings', {
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('accessToken')}`
-        }
-      });
-      
-      if (response.ok) {
-        const data = await response.json();
-        setSettings(data.visibility || settings);
-        setCustomization(data.customization || customization);
+      setLoadError(null);
+      const response = await fetch(apiUrl('/profilesMe'), { headers: authHeaders() });
+      if (!response.ok) {
+        throw new Error(await readError(response, 'Could not load your profile.'));
       }
+      const profile = await response.json();
+      const loaded = toForm(profile);
+      setForm(loaded);
+      setSavedPublic(loaded.publicProfile);
     } catch (error) {
-      logError('Failed to load profile settings', error as Error, {
-        userId: user?.id,
-        traceId
-      }, 'ProfileSettings');
+      setLoadError(error instanceof Error ? error.message : 'Could not load your profile.');
+      logError('Failed to load profile settings', error as Error, { traceId }, 'ProfileSettings');
     } finally {
       setLoading(false);
     }
-  }, [settings, customization, user?.id, traceId, logError]);
-
-  const loadAvailableRepos = async () => {
-    try {
-      // Load user's repositories for featuring
-      const response = await fetch('/api/github/repositories', {
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('accessToken')}`
-        }
-      });
-      
-      if (response.ok) {
-        const repos = await response.json();
-        setAvailableRepos(repos.slice(0, 20)); // Top 20 repos
-      }
-    } catch (error) {
-      console.warn('Failed to load repositories:', error);
-    }
-  };
+  }, [traceId]);
 
   useEffect(() => {
-    loadProfileSettings();
-    loadAvailableRepos();
-  }, [loadProfileSettings]);
+    loadProfile();
+  }, [loadProfile]);
 
-  const handleSettingChange = (key: keyof ProfileVisibilitySettings, value: boolean) => {
-    setSettings(prev => ({
-      ...prev,
-      [key]: value
-    }));
+  const update = <K extends keyof ProfileForm>(key: K, value: ProfileForm[K]) => {
+    setForm((prev) => ({ ...prev, [key]: value }));
+    setStatus(null);
   };
 
-  const handleCustomizationChange = (key: keyof ProfileCustomization, value: any) => {
-    setCustomization(prev => ({
-      ...prev,
-      [key]: value
-    }));
-  };
-
-  const handleSocialLinkChange = (platform: string, value: string) => {
-    setCustomization(prev => ({
-      ...prev,
-      socialLinks: {
-        ...prev.socialLinks,
-        [platform]: value
-      }
-    }));
-  };
-
-  const toggleFeaturedRepo = (repoName: string) => {
-    setCustomization(prev => ({
-      ...prev,
-      featuredRepos: prev.featuredRepos.includes(repoName)
-        ? prev.featuredRepos.filter(name => name !== repoName)
-        : [...prev.featuredRepos, repoName].slice(0, 6) // Max 6 featured repos
-    }));
-  };
-
-  const saveSettings = async () => {
+  const saveSettings = async (event?: React.FormEvent) => {
+    event?.preventDefault();
+    if (saving) return;
     try {
       setSaving(true);
-      
-      const payload = {
-        visibility: settings,
-        customization: customization
-      };
-      
-      const response = await fetch('/api/profile/settings', {
+      setStatus(null);
+      const response = await fetch(apiUrl('/profilesMe'), {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('accessToken')}`
-        },
-        body: JSON.stringify(payload)
+        headers: authHeaders(),
+        body: JSON.stringify(toPayload(form))
       });
-      
       if (!response.ok) {
-        throw new Error('Failed to save settings');
+        throw new Error(await readError(response, 'Could not save your settings.'));
       }
-      
-      logUserAction('profile_settings_saved', {
-        userId: user?.id,
-        isPublic: settings.isPublic,
-        visibleSections: Object.entries(settings).filter(([_, value]) => value).length,
-        traceId
-      });
-      
-      // Show success message (you could use a toast here)
-      console.log('Settings saved successfully');
-      
+      setSavedPublic(form.publicProfile);
+      setStatus({ kind: 'success', message: 'Settings saved.' });
+      logUserAction('profile_settings_saved', { isPublic: form.publicProfile, traceId });
+      // Keep the dashboard in step with the saved profile.
+      refreshUserData().catch(() => undefined);
     } catch (error) {
-      logError('Failed to save profile settings', error as Error, {
-        userId: user?.id,
-        traceId
-      }, 'ProfileSettings');
+      const message = error instanceof Error ? error.message : 'Could not save your settings.';
+      setStatus({ kind: 'error', message: `Not saved: ${message}` });
+      logError('Failed to save profile settings', error as Error, { traceId }, 'ProfileSettings');
     } finally {
       setSaving(false);
     }
   };
 
+  const profileUrl = user?.username
+    ? `${window.location.origin}/u/${encodeURIComponent(user.username)}`
+    : '';
+
   const copyProfileUrl = async () => {
-    const profileUrl = `${window.location.origin}/profile/${user?.username}`;
+    if (!profileUrl) return;
     try {
       await navigator.clipboard.writeText(profileUrl);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-      
-      logUserAction('profile_url_copied', {
-        userId: user?.id,
-        traceId
-      });
+      logUserAction('profile_url_copied', { traceId });
     } catch (error) {
-      console.error('Failed to copy URL:', error);
+      logError('Failed to copy profile URL', error as Error, { traceId }, 'ProfileSettings');
     }
-  };
-
-  const openProfilePreview = () => {
-    const profileUrl = `${window.location.origin}/profile/${user?.username}`;
-    window.open(profileUrl, '_blank');
-    
-    logUserAction('profile_preview_opened', {
-      userId: user?.id,
-      traceId
-    });
   };
 
   if (loading) {
     return (
-      <div className="max-w-4xl mx-auto p-6">
+      <div className="max-w-3xl mx-auto p-6">
         <div className="animate-pulse space-y-6">
           <div className="h-8 bg-gray-300 rounded w-1/3"></div>
-          <div className="space-y-4">
-            <div className="h-32 bg-gray-300 rounded"></div>
-            <div className="h-48 bg-gray-300 rounded"></div>
-            <div className="h-64 bg-gray-300 rounded"></div>
-          </div>
+          <div className="h-32 bg-gray-300 rounded"></div>
+          <div className="h-64 bg-gray-300 rounded"></div>
         </div>
       </div>
     );
   }
 
-  const profileUrl = `${window.location.origin}/profile/${user?.username}`;
+  if (loadError) {
+    return (
+      <div className="max-w-3xl mx-auto p-6 space-y-4">
+        <Link to="/dashboard" className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
+          <ArrowLeft className="w-4 h-4 mr-1" /> Back to dashboard
+        </Link>
+        <Card>
+          <CardContent className="p-6">
+            <p className="text-red-700 dark:text-red-400 mb-4" role="alert">{loadError}</p>
+            <Button onClick={loadProfile} variant="outline">
+              <RefreshCw className="w-4 h-4 mr-2" /> Try again
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   return (
-    <div className="max-w-4xl mx-auto p-6 space-y-6">
+    <form onSubmit={saveSettings} className="max-w-3xl mx-auto p-6 space-y-6">
+      <Link to="/dashboard" className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground">
+        <ArrowLeft className="w-4 h-4 mr-1" /> Back to dashboard
+      </Link>
+
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900 dark:text-white">
-            Profile Settings
-          </h1>
+          <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Profile Settings</h1>
           <p className="text-gray-600 dark:text-gray-400 mt-1">
-            Control what others can see on your public profile
+            Edit your career profile and choose whether others can see it
           </p>
         </div>
-        
-        <div className="flex space-x-2">
-          <Button
-            onClick={openProfilePreview}
-            variant="outline"
-            disabled={!settings.isPublic}
-          >
-            <ExternalLink className="w-4 h-4 mr-2" />
-            Preview
-          </Button>
-          <Button
-            onClick={saveSettings}
-            disabled={saving}
-            className="bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700"
-          >
-            {saving ? (
-              <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
-            ) : (
-              <Save className="w-4 h-4 mr-2" />
-            )}
-            {saving ? 'Saving...' : 'Save Changes'}
-          </Button>
-        </div>
+        <Button
+          type="submit"
+          disabled={saving}
+          className="bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700"
+        >
+          {saving ? <RefreshCw className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
+          {saving ? 'Saving...' : 'Save Changes'}
+        </Button>
       </div>
+
+      {status && (
+        <div
+          role={status.kind === 'error' ? 'alert' : 'status'}
+          className={`rounded-lg border p-3 text-sm ${
+            status.kind === 'success'
+              ? 'bg-green-50 border-green-200 text-green-800 dark:bg-green-900/20 dark:border-green-800 dark:text-green-200'
+              : 'bg-red-50 border-red-200 text-red-800 dark:bg-red-900/20 dark:border-red-800 dark:text-red-200'
+          }`}
+        >
+          {status.message}
+        </div>
+      )}
 
       {/* Public Profile Toggle */}
       <Card>
@@ -300,47 +287,52 @@ const ProfileSettings: React.FC = () => {
             <span>Public Profile</span>
           </CardTitle>
         </CardHeader>
-        <CardContent>
-          <div className="flex items-center justify-between mb-4">
+        <CardContent className="space-y-4">
+          <div className="flex items-center justify-between gap-4">
             <div>
-              <h3 className="font-semibold text-gray-900 dark:text-white">
+              <h3 id="public-profile-label" className="font-semibold text-gray-900 dark:text-white">
                 Make profile public
               </h3>
               <p className="text-sm text-gray-600 dark:text-gray-400">
-                Allow others to view your profile and share it on social media
+                Anyone with the link can see your name, GitHub username and avatar, roles,
+                experience level, tech stack, career goal and how many roadmap steps you have completed.
+                Your email is never shown.
               </p>
             </div>
             <Switch
-              checked={settings.isPublic}
-              onCheckedChange={(checked) => handleSettingChange('isPublic', checked)}
+              aria-labelledby="public-profile-label"
+              checked={form.publicProfile}
+              onCheckedChange={(checked) => update('publicProfile', checked)}
             />
           </div>
-          
-          {settings.isPublic && (
+
+          {form.publicProfile !== savedPublic && (
+            <p className="text-sm text-amber-700 dark:text-amber-400">
+              Save your changes to make your profile {form.publicProfile ? 'public' : 'private'}.
+            </p>
+          )}
+
+          {savedPublic && profileUrl ? (
             <div className="bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg p-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="font-medium text-green-800 dark:text-green-200">
-                    Your profile is public
-                  </p>
-                  <p className="text-sm text-green-600 dark:text-green-400 font-mono">
-                    {profileUrl}
-                  </p>
-                </div>
+              <p className="font-medium text-green-800 dark:text-green-200 mb-1">Your profile is public</p>
+              <p className="text-sm text-green-700 dark:text-green-400 font-mono break-all mb-3">{profileUrl}</p>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" onClick={copyProfileUrl} variant="outline" size="sm">
+                  <Copy className="w-4 h-4 mr-2" />
+                  {copied ? 'Copied!' : 'Copy link'}
+                </Button>
                 <Button
-                  onClick={copyProfileUrl}
+                  type="button"
+                  onClick={() => window.open(profileUrl, '_blank', 'noopener,noreferrer')}
                   variant="outline"
                   size="sm"
-                  className="border-green-300 text-green-700 hover:bg-green-100 dark:border-green-700 dark:text-green-300 dark:hover:bg-green-900/30"
                 >
-                  <Copy className="w-4 h-4 mr-2" />
-                  {copied ? 'Copied!' : 'Copy URL'}
+                  <ExternalLink className="w-4 h-4 mr-2" />
+                  View
                 </Button>
               </div>
             </div>
-          )}
-          
-          {!settings.isPublic && (
+          ) : (
             <div className="bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-4">
               <div className="flex items-center space-x-2 text-gray-600 dark:text-gray-400">
                 <Lock className="w-4 h-4" />
@@ -351,242 +343,130 @@ const ProfileSettings: React.FC = () => {
         </CardContent>
       </Card>
 
-      {/* Profile Customization */}
-      {settings.isPublic && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center space-x-2">
-              <User className="w-5 h-5" />
-              <span>Profile Customization</span>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                Custom Title
-              </label>
-              <Input
-                placeholder="e.g., Full Stack Developer, Data Scientist"
-                value={customization.customTitle || ''}
-                onChange={(e) => handleCustomizationChange('customTitle', e.target.value)}
-              />
-            </div>
-            
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                Custom Bio
-              </label>
-              <Textarea
-                placeholder="Tell visitors about yourself, your interests, and what you're working on..."
-                value={customization.customBio || ''}
-                onChange={(e) => handleCustomizationChange('customBio', e.target.value)}
-                rows={3}
-              />
-            </div>
-            
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                Custom URL Slug
-              </label>
-              <div className="flex items-center space-x-2">
-                <span className="text-sm text-gray-500">skillbridge.dev/</span>
-                <Input
-                  placeholder={user?.username}
-                  value={customization.customUrl || ''}
-                  onChange={(e) => handleCustomizationChange('customUrl', e.target.value)}
-                  className="flex-1"
-                />
-              </div>
-              <p className="text-xs text-gray-500 mt-1">
-                Leave empty to use your username
-              </p>
-            </div>
-          </CardContent>
-        </Card>
-      )}
+      {/* Career profile */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center space-x-2">
+            <User className="w-5 h-5" />
+            <span>Career Profile</span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div>
+            <label htmlFor="currentRole" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              Current role
+            </label>
+            <Input
+              id="currentRole"
+              maxLength={500}
+              placeholder="e.g. Junior Developer, Student"
+              value={form.currentRole}
+              onChange={(e) => update('currentRole', e.target.value)}
+            />
+          </div>
 
-      {/* Social Links */}
-      {settings.isPublic && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center space-x-2">
-              <LinkIcon className="w-5 h-5" />
-              <span>Social Links</span>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                LinkedIn
+              <label htmlFor="targetRole" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                Target role
               </label>
-              <Input
-                placeholder="https://linkedin.com/in/username"
-                value={customization.socialLinks.linkedin || ''}
-                onChange={(e) => handleSocialLinkChange('linkedin', e.target.value)}
-              />
+              <select
+                id="targetRole"
+                className={selectClass}
+                value={form.targetRole}
+                onChange={(e) => update('targetRole', e.target.value)}
+              >
+                <option value="">Not specified</option>
+                {withCurrent(TARGET_ROLES, form.targetRole).map((option) => (
+                  <option key={option.value} value={option.value}>{option.label}</option>
+                ))}
+              </select>
             </div>
-            
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                Twitter
+              <label htmlFor="experienceLevel" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                Experience level
               </label>
-              <Input
-                placeholder="https://twitter.com/username"
-                value={customization.socialLinks.twitter || ''}
-                onChange={(e) => handleSocialLinkChange('twitter', e.target.value)}
-              />
+              <select
+                id="experienceLevel"
+                className={selectClass}
+                value={form.experienceLevel}
+                onChange={(e) => update('experienceLevel', e.target.value)}
+              >
+                <option value="">Not specified</option>
+                {EXPERIENCE_LEVELS.map((option) => (
+                  <option key={option.value} value={option.value}>{option.label}</option>
+                ))}
+              </select>
             </div>
-            
+          </div>
+
+          <div>
+            <label htmlFor="techStack" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              Tech stack
+            </label>
+            <Input
+              id="techStack"
+              placeholder="e.g. React, TypeScript, Node.js"
+              value={form.techStack}
+              onChange={(e) => update('techStack', e.target.value)}
+            />
+            <p className="text-xs text-gray-500 mt-1">Separate items with commas (up to 50).</p>
+          </div>
+
+          <div>
+            <label htmlFor="careerGoal" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              Career goal
+            </label>
+            <Textarea
+              id="careerGoal"
+              maxLength={500}
+              rows={3}
+              placeholder="What do you want to achieve next?"
+              value={form.careerGoal}
+              onChange={(e) => update('careerGoal', e.target.value)}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                Personal Website
+              <label htmlFor="learningStyle" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                Learning style
               </label>
-              <Input
-                placeholder="https://yourwebsite.com"
-                value={customization.socialLinks.website || ''}
-                onChange={(e) => handleSocialLinkChange('website', e.target.value)}
-              />
+              <select
+                id="learningStyle"
+                className={selectClass}
+                value={form.learningStyle}
+                onChange={(e) => update('learningStyle', e.target.value)}
+              >
+                <option value="">Not specified</option>
+                {withCurrent(LEARNING_STYLES, form.learningStyle).map((option) => (
+                  <option key={option.value} value={option.value}>{option.label}</option>
+                ))}
+              </select>
             </div>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Featured Repositories */}
-      {settings.isPublic && settings.showRepositories && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center space-x-2">
-              <Github className="w-5 h-5" />
-              <span>Featured Repositories</span>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
-              Select up to 6 repositories to feature on your public profile
-            </p>
-            
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {availableRepos.map((repo) => (
-                <div
-                  key={repo.name}
-                  className={`border rounded-lg p-3 cursor-pointer transition-colors ${
-                    customization.featuredRepos.includes(repo.name)
-                      ? 'border-purple-500 bg-purple-50 dark:bg-purple-900/20'
-                      : 'border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600'
-                  }`}
-                  onClick={() => toggleFeaturedRepo(repo.name)}
-                >
-                  <div className="flex items-start justify-between">
-                    <div className="flex-1">
-                      <h4 className="font-medium text-sm text-gray-900 dark:text-white">
-                        {repo.name}
-                      </h4>
-                      <p className="text-xs text-gray-600 dark:text-gray-400 mt-1 line-clamp-2">
-                        {repo.description}
-                      </p>
-                      <div className="flex items-center space-x-3 mt-2 text-xs text-gray-500">
-                        {repo.language && (
-                          <span>{repo.language}</span>
-                        )}
-                        <span>⭐ {repo.stars}</span>
-                      </div>
-                    </div>
-                    {customization.featuredRepos.includes(repo.name) && (
-                      <Badge variant="secondary" className="ml-2">
-                        Featured
-                      </Badge>
-                    )}
-                  </div>
-                </div>
-              ))}
+            <div>
+              <label htmlFor="timeCommitment" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                Time commitment
+              </label>
+              <select
+                id="timeCommitment"
+                className={selectClass}
+                value={form.timeCommitment}
+                onChange={(e) => update('timeCommitment', e.target.value)}
+              >
+                <option value="">Not specified</option>
+                {withCurrent(TIME_COMMITMENTS, form.timeCommitment).map((option) => (
+                  <option key={option.value} value={option.value}>{option.label}</option>
+                ))}
+              </select>
             </div>
-            
-            <p className="text-xs text-gray-500 mt-3">
-              Selected: {customization.featuredRepos.length}/6
-            </p>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Visibility Settings */}
-      {settings.isPublic && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center space-x-2">
-              <Eye className="w-5 h-5" />
-              <span>Visibility Settings</span>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              {[
-                { key: 'showBio', label: 'Bio and Description', icon: User },
-                { key: 'showLocation', label: 'Location', icon: MapPin },
-                { key: 'showCompany', label: 'Company', icon: Building },
-                { key: 'showGitHubStats', label: 'GitHub Statistics', icon: Github },
-                { key: 'showSkills', label: 'Skills and Proficiency', icon: Award },
-                { key: 'showRepositories', label: 'Featured Repositories', icon: Github },
-                { key: 'showCareerGoals', label: 'Career Goals', icon: Target },
-                { key: 'showTechStack', label: 'Tech Stack', icon: Settings },
-                { key: 'showCareerInsights', label: 'Career Insights', icon: TrendingUp }
-              ].map(({ key, label, icon: Icon }) => (
-                <div key={key} className="flex items-center justify-between">
-                  <div className="flex items-center space-x-3">
-                    <Icon className="w-4 h-4 text-gray-500" />
-                    <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
-                      {label}
-                    </span>
-                  </div>
-                  <Switch
-                    checked={settings[key as keyof ProfileVisibilitySettings]}
-                    onCheckedChange={(checked) => 
-                      handleSettingChange(key as keyof ProfileVisibilitySettings, checked)
-                    }
-                  />
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Profile Analytics Preview */}
-      {settings.isPublic && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center space-x-2">
-              <TrendingUp className="w-5 h-5" />
-              <span>Profile Analytics</span>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-3 gap-4 text-center">
-              <div>
-                <div className="text-2xl font-bold text-purple-600 dark:text-purple-400">
-                  0
-                </div>
-                <div className="text-sm text-gray-600 dark:text-gray-400">Profile Views</div>
-              </div>
-              <div>
-                <div className="text-2xl font-bold text-blue-600 dark:text-blue-400">
-                  0
-                </div>
-                <div className="text-sm text-gray-600 dark:text-gray-400">Shares</div>
-              </div>
-              <div>
-                <div className="text-2xl font-bold text-green-600 dark:text-green-400">
-                  0
-                </div>
-                <div className="text-sm text-gray-600 dark:text-gray-400">Clicks</div>
-              </div>
-            </div>
-            <p className="text-xs text-gray-500 text-center mt-4">
-              Analytics will appear once your profile is public and receiving views
-            </p>
-          </CardContent>
-        </Card>
-      )}
-    </div>
+          </div>
+          <p className="text-xs text-gray-500">
+            Learning style and time commitment shape your roadmap and are never shown on your public profile.
+          </p>
+        </CardContent>
+      </Card>
+    </form>
   );
 };
 

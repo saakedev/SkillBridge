@@ -1,11 +1,12 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { GitHubActivity } from './GitHubActivity';
 import { ResumeReview } from './ResumeReview';
 import { SkillGapAnalysis } from './SkillGapAnalysis';
 import { LearningRoadmap } from './LearningRoadmap';
 import { Button } from './ui/button';
-import { RefreshCw, LogOut } from 'lucide-react';
+import { RefreshCw, LogOut, Settings } from 'lucide-react';
 import { MCPErrorBoundary } from './MCPErrorBoundary';
 import { clearMCPCache } from '../hooks/usePersonalizedMCP';
 import { terminalLogger } from '../utils/terminalLogger';
@@ -103,6 +104,13 @@ export default function Dashboard() {
                 Refresh
               </Button>
               
+              <Button asChild variant="ghost" size="sm" className="flex items-center gap-2">
+                <Link to="/settings/profile">
+                  <Settings className="w-4 h-4" />
+                  Settings
+                </Link>
+              </Button>
+
               <Button
                 onClick={handleSignOut}
                 variant="ghost"
