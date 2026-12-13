@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; base-uri 'none'; object-src 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#0c2524" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0e2725" media="(prefers-color-scheme: dark)">
+  <meta name="description" content="SkillBridge turns a target developer role into a learning plan backed by your public GitHub projects, then helps you build a portfolio and prepare for interviews. It runs in your browser with no account.">
+  <title>SkillBridge · A career plan you can back with evidence</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20rx='6'%20fill='%23133230'/%3E%3Cpath%20d='M8%2023V9h7v14m3-7h6v7'%20fill='none'%20stroke='%23d9f78d'%20stroke-width='2.5'%20stroke-linejoin='round'/%3E%3C/svg%3E">
+  <script src="./theme.js"></script>
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./site.css">
+</head>
+<body class="site-page">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="masthead">
+    <div class="wrap">
+      <div class="topline">
+        <div class="identity">
+          <a href="https://saake.dev/lab/" aria-label="Back to Lab">Lab</a>
+          <span class="brand">SkillBridge</span>
+        </div>
+        <div class="topline-end">
+          <a class="site-nav-link" href="./index.html">Open the workspace</a>
+          <button type="button" class="theme-toggle" data-theme-toggle aria-label="Colour theme: System. Change theme"><span class="theme-icon" aria-hidden="true"></span><span data-theme-label>System</span></button>
+        </div>
+      </div>
+      <div class="site-hero">
+        <p class="site-kicker">Evidence-first career workbench</p>
+        <h1>Turn a target role into a plan you can prove.</h1>
+        <p class="site-lede">Pick a developer role and the hours you have each week. SkillBridge lists the skills that role needs, checks your public GitHub projects for signals of each one, and gives you a concrete project and a “done when” check for every gap. Then it helps you share the work and rehearse interview answers from your own résumé.</p>
+        <div class="site-actions">
+          <a class="button primary" href="./index.html">Open the workspace</a>
+          <a class="button site-ghost" href="#example">See an example plan</a>
+        </div>
+        <p class="site-fineprint">No account. Your plan stays in this browser. A GitHub username is optional.</p>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="wrap site-main" tabindex="-1">
+    <section class="site-section" aria-labelledby="how-title">
+      <h2 id="how-title">How it works</h2>
+      <ol class="site-steps">
+        <li>
+          <span class="site-step-number" aria-hidden="true">01</span>
+          <h3>Set a direction</h3>
+          <p>Choose one of seven roles, from frontend and backend to mobile, DevOps and machine learning, and how many hours a week you can spend. Each role maps to five or six skills, each with an official learning resource.</p>
+        </li>
+        <li>
+          <span class="site-step-number" aria-hidden="true">02</span>
+          <h3>Bring public evidence</h3>
+          <p>Add a GitHub username and refresh. Your browser asks GitHub’s public API for up to 50 of your own repositories and matches their primary language and topics to the role’s skills.</p>
+        </li>
+        <li>
+          <span class="site-step-number" aria-hidden="true">03</span>
+          <h3>Build, share, rehearse</h3>
+          <p>Work through milestones, choose repositories for a portfolio link and a project résumé, then paste a job posting to match its requirements to passages from your résumé and practise answers.</p>
+        </li>
+      </ol>
+    </section>
+
+    <section class="site-section" id="example" aria-labelledby="example-title">
+      <div class="site-section-head">
+        <h2 id="example-title">An example plan</h2>
+        <p>This is the plan the workspace builds for a frontend role at 5 hours a week, using two of MDN’s public repositories as evidence: <a href="https://github.com/mdn/learning-area" rel="noopener noreferrer">mdn/learning-area</a> (primary language HTML) and <a href="https://github.com/mdn/dom-examples" rel="noopener noreferrer">mdn/dom-examples</a> (JavaScript). The live example in the workspace fetches MDN’s current repositories, so its evidence can differ.</p>
+      </div>
+
+      <div class="site-plan">
+        <div class="site-plan-coverage">
+          <h3 class="site-label">Skill coverage · 2 of 5 have a signal</h3>
+          <ul class="site-coverage">
+            <li><span>HTML</span><span class="site-signal" data-signal="yes">learning-area · GitHub primary language</span></li>
+            <li><span>JavaScript</span><span class="site-signal" data-signal="yes">dom-examples · GitHub primary language</span></li>
+            <li><span>CSS</span><span class="site-signal">Not observed in the sample</span></li>
+            <li><span>React</span><span class="site-signal">Not observed in the sample</span></li>
+            <li><span>TypeScript</span><span class="site-signal">Not observed in the sample</span></li>
+          </ul>
+          <p class="site-note">Language and topic labels show where to look. They cannot establish proficiency or authorship, and the app says so next to every result.</p>
+        </div>
+
+        <ol class="site-milestones" aria-label="Learning milestones, gaps first">
+          <li>
+            <h3>Build evidence for CSS</h3>
+            <p class="site-label">About 3 hours · 1 week at your pace</p>
+            <p>For a responsive project explorer, start here. Build a responsive grid that works with long labels and narrow screens.</p>
+            <p><strong>Done when</strong> you add screenshots at 320px and a desktop width with no horizontal scrolling.</p>
+            <a href="https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/CSS_layout" rel="noopener noreferrer">MDN · CSS layout</a>
+          </li>
+          <li>
+            <h3>Build evidence for React</h3>
+            <p class="site-label">About 5 hours · 1 week at your pace</p>
+            <p>Build a filterable list with reusable components and one source of state.</p>
+            <p><strong>Done when</strong> you show how the filter state changes the list and include a repeatable interaction check.</p>
+            <a href="https://react.dev/learn/thinking-in-react" rel="noopener noreferrer">React · Thinking in React</a>
+          </li>
+          <li>
+            <h3>Build evidence for TypeScript</h3>
+            <p class="site-label">About 4 hours · 1 week at your pace</p>
+            <p>Model incoming data and validate it before displaying or storing it.</p>
+            <p><strong>Done when</strong> you publish a strict type-check command and an example of rejected input.</p>
+            <a href="https://www.typescriptlang.org/docs/handbook/intro.html" rel="noopener noreferrer">TypeScript · Handbook</a>
+          </li>
+          <li>
+            <h3>Strengthen HTML</h3>
+            <p class="site-label">About 2 hours · 1 week at your pace</p>
+            <p>Extend or document learning-area. Build a page with semantic landmarks and a labelled form.</p>
+            <p><strong>Done when</strong> you document a keyboard-only walkthrough and verify the heading order.</p>
+            <a href="https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Structuring_content" rel="noopener noreferrer">MDN · Structuring content</a>
+          </li>
+          <li>
+            <h3>Strengthen JavaScript</h3>
+            <p class="site-label">About 4 hours · 1 week at your pace</p>
+            <p>Extend or document dom-examples. Add a search or filter interaction that handles empty results.</p>
+            <p><strong>Done when</strong> you demonstrate the initial, filtered and empty states in the README.</p>
+            <a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide" rel="noopener noreferrer">MDN · JavaScript guide</a>
+          </li>
+        </ol>
+      </div>
+      <p class="site-actions"><a class="button primary" href="./index.html">Build your own plan</a></p>
+    </section>
+
+    <section class="site-section site-columns" aria-labelledby="limits-title">
+      <div>
+        <h2 id="limits-title">What it does not do</h2>
+        <p>SkillBridge is deliberately plain. It is a workbench, not a judge.</p>
+      </div>
+      <ul class="site-list">
+        <li><strong>No scores.</strong> It does not rate you, your résumé or your code. Matching is keyword based and shown verbatim, so you can check it.</li>
+        <li><strong>No AI.</strong> Plans, milestones and interview prompts come from a fixed skill map and question templates you can read in the source, not from a model.</li>
+        <li><strong>No private data.</strong> Only public repositories are read, without signing in to GitHub. Private repositories, commits and contribution history are never seen.</li>
+        <li><strong>No server of its own.</strong> There is no account and nothing is uploaded. Clearing the saved data in the app removes it from this browser.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <span class="brand-mark">SkillBridge</span>
+      <nav aria-label="About SkillBridge">
+        <a href="./index.html">Workspace</a>
+        <a href="./privacy.html">Privacy</a>
+        <a href="./terms.html">Terms</a>
+        <a href="https://github.com/saakedev/SkillBridge" rel="noopener noreferrer">Source on GitHub</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>
