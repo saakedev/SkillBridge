@@ -58,12 +58,16 @@ npm run test:contrast    # only the WCAG contrast check (no browser needed)
 node --test career-data.unit.cjs   # only the skill catalogue unit tests (no browser needed)
 ```
 
+GitHub Actions (`.github/workflows/ci.yml`) runs every suite in Chrome and builds the V1 app on each pull request and push to `main`. The V1 functions have their own unit tests: `cd functions && npm ci && npm test`.
+
 | File | Covers |
 | --- | --- |
 | `skillbridge.cjs` | Career plan, GitHub evidence and caching, exports, interview workbench, theme toggle, narrow layouts |
 | `skillbridge-portfolio-share.cjs` | Public portfolio links and the visitor page |
 | `skillbridge-routing.cjs` | Per-view URLs and back/forward |
-| `skillbridge-interview-storage.cjs` | Saving and erasing interview drafts |
+| `skillbridge-interview-storage.cjs` | Saving and erasing interview drafts, and warnings when the browser can't save |
+| `skillbridge-resume-import.cjs`, `resume-import.unit.cjs` | Reading PDF and Word résumés in the browser |
+| `skillbridge-proof-checks.cjs`, `proof-checks.unit.cjs` | Checking proof criteria against public repositories |
 | `career-data.unit.cjs` | Role and skill catalogue consistency |
 | `contrast.cjs` | Colour token contrast in light and dark themes |
 | `pages.unit.cjs` | Links and shared head of the about, privacy and terms pages |
@@ -82,7 +86,9 @@ UI/            unused design export
 
 The root of this repository still holds V1, a Create React App dashboard built in mid-2025 with Firebase Functions and Firestore. It is legacy and not where development happens:
 
-- Its GitHub OAuth exchange and Firestore profile storage are real, but the skill-gap and roadmap handlers return fixed examples, the GitHub and skills analysis handlers return empty lists, and the résumé handler returns the same score of 75 for every upload.
+- Its GitHub sign-in and Firestore profile storage are real. Sign-in returns you to the site you started from (any origin in `ALLOWED_ORIGINS`).
+- The GitHub, skill-gap and roadmap analysis is computed from your public repositories and recent public activity against a fixed skill map for seven roles, and the résumé score uses a published rubric on pasted or `.txt` text (`functions/lib/analysis.js`).
+- Profile setup and settings save through `/profilesMe`. A profile you make public is readable without sign-in at `/u/<github-login>`, showing only the fields listed in `functions/lib/public-profile.js`.
 - Its API now issues signed, expiring session tokens (`functions/lib/session.js`), which need a `SESSION_SECRET` in `functions/.env` (see `functions/.env.example`). Hosted functions only change after a manual `firebase deploy --only functions`.
 - It is deployed by Vercel from this repository's `main` branch ([skillbridgev1.vercel.app](https://skillbridgev1.vercel.app)); the Vercel build runs `npm run build` at the root. Its API address comes from `REACT_APP_API_URL` (see `.env.example`).
 - To run it: `npm ci && npm start` at the root, then open <http://localhost:3000>. Sign-in needs the Firebase backend; see `firebase-setup.md`.
