@@ -69,10 +69,18 @@
   background: var(--deep);
   color: var(--on-deep);
 }
-.public-portfolio .public-portfolio-brand {
-  padding-block-end: clamp(.75rem, 2vw, 1.3rem);
+.public-portfolio .public-portfolio-topline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem 1rem;
+  padding-block-end: clamp(.6rem, 1.6vw, 1rem);
   margin-block-end: clamp(1rem, 3vw, 1.7rem);
   border-block-end: 1px solid var(--teal-rule);
+  --focus: var(--lime);
+}
+.public-portfolio .public-portfolio-brand {
   font-family: var(--serif);
   font-size: 1.05rem;
   font-weight: 600;
