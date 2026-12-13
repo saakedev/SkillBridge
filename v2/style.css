@@ -426,6 +426,12 @@ dialog::backdrop { background: var(--backdrop); }
 .evidence-sources { list-style: none; padding: 0; font-size: .9rem; }
 .evidence-sources li { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .6rem; margin-block: .3rem; }
 .evidence-sources span { color: var(--muted); font-size: .8rem; }
+.proof-check { margin-block: .5rem; padding-inline-start: .75rem; border-inline-start: 3px solid var(--rule); font-size: .9rem; }
+.proof-check[data-status="met"] { border-inline-start-color: currentColor; }
+.proof-check p { margin-block: .2rem; font-weight: 600; }
+.proof-check ul { list-style: none; padding: 0; margin: 0; }
+.proof-check li { margin-block: .2rem; overflow-wrap: anywhere; }
+.proof-check li[data-found="false"] { color: var(--muted); }
 #career-resume { margin-block-start: .75rem; }
 #career-resume section { padding-block: .65rem; border-block-start: 1px solid var(--rule); }
 #career-resume > p { margin-block-end: .35rem; }
