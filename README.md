@@ -80,7 +80,7 @@ UI/            unused design export
 The root of this repository still holds V1, a Create React App dashboard built in mid-2025 with Firebase Functions and Firestore. It is legacy and not where development happens:
 
 - Its GitHub OAuth exchange and Firestore profile storage are real, but the skill-gap and roadmap handlers return fixed examples, the GitHub and skills analysis handlers return empty lists, and the résumé handler returns the same score of 75 for every upload.
-- Its API reads the user id straight out of the sign-in token without verifying it (`getUserIdFromToken` in `functions/index.js`), so V1 must not hold real user data.
+- Its API now issues signed, expiring session tokens (`functions/lib/session.js`), which need a `SESSION_SECRET` in `functions/.env` (see `functions/.env.example`). Hosted functions only change after a manual `firebase deploy --only functions`.
 - It is deployed by Vercel from this repository's `main` branch ([skillbridgev1.vercel.app](https://skillbridgev1.vercel.app)); the Vercel build runs `npm run build` at the root. Its API address comes from `REACT_APP_API_URL` (see `.env.example`).
 - To run it: `npm ci && npm start` at the root, then open <http://localhost:3000>. Sign-in needs the Firebase backend; see `firebase-setup.md`.
 
