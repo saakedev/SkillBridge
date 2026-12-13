@@ -15,6 +15,7 @@ const assets = new Map(['/', prefix].flatMap(base => [
   [base + 'career.js', ['career.js', 'text/javascript']],
   [base + 'career-data.js', ['career-data.js', 'text/javascript']],
   [base + 'portfolio-share.js', ['portfolio-share.js', 'text/javascript']],
+  [base + 'theme.js', ['theme.js', 'text/javascript']],
   [base + 'portfolio-share.css', ['portfolio-share.css', 'text/css']],
   [base + 'portfolio.html', ['portfolio.html', 'text/html']],
 ]));
@@ -623,6 +624,33 @@ function registerTests() {
     assert.match(await download(page), /Retry this answer/);
     assert.equal(await page.getByRole('alert').isVisible(), false);
   });
+
+  scenario('theme toggle cycles system, light and dark and saves only an explicit choice', async page => {
+    const toggle = page.getByRole('button', { name: /^Colour theme/ });
+    const theme = () => page.evaluate(() => document.documentElement.dataset.theme ?? 'system');
+    const saved = () => page.evaluate(() => localStorage.getItem('skillbridge-theme'));
+    const canvas = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    assert.equal(await theme(), 'system');
+    assert.equal(await canvas(), 'rgb(229, 235, 229)');
+    await toggle.click();
+    assert.equal(await theme(), 'light');
+    await toggle.click();
+    assert.equal(await theme(), 'dark');
+    assert.equal(await saved(), 'dark');
+    assert.equal(await canvas(), 'rgb(10, 19, 18)');
+    await page.reload();
+    assert.equal(await theme(), 'dark');
+    assert.match(await toggle.innerText(), /Dark/);
+    await toggle.click();
+    assert.equal(await theme(), 'system');
+    assert.equal(await saved(), null);
+    assert.equal(await canvas(), 'rgb(229, 235, 229)');
+  }, { colorScheme: 'light' }, true);
+
+  scenario('dark system preference switches the workspace palette', async page => {
+    assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(10, 19, 18)');
+    assert.equal(await page.evaluate(() => localStorage.length), 0);
+  }, { colorScheme: 'dark' }, true);
 
   scenario('direct root, legacy assets, narrow layout and slower motion', async page => {
     assert.equal(await page.getByRole('link', { name: 'Back to Lab' }).getAttribute('href'), 'https://saake.dev/lab/');

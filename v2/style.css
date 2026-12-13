@@ -146,7 +146,21 @@ button:disabled { cursor: default; }
   --focus: var(--lime);
 }
 .topline, .identity, .intro, .views { display: flex; align-items: center; }
-.topline { min-height: 3.5rem; justify-content: space-between; gap: 1rem; border-block-end: 1px solid var(--teal-rule); }
+.topline { min-height: 3.5rem; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; border-block-end: 1px solid var(--teal-rule); }
+.topline-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 1rem; }
+.theme-toggle {
+  display: inline-flex; align-items: center; gap: .45rem; min-block-size: 44px; padding: 0 .6rem;
+  border: 1px solid var(--teal-rule); border-radius: 4px; background: transparent; color: var(--on-deep);
+  font: .77rem/1.5 var(--mono);
+  transition: border-color var(--motion) ease;
+}
+.theme-toggle:hover { border-color: var(--lime); }
+.theme-icon {
+  inline-size: .8rem; block-size: .8rem; flex: none; border: 1.5px solid currentColor; border-radius: 50%;
+  background: linear-gradient(90deg, currentColor 50%, transparent 50%);
+}
+:root[data-theme="light"] .theme-icon { background: transparent; }
+:root[data-theme="dark"] .theme-icon { background: currentColor; }
 .identity { gap: .85rem; }
 .identity a { color: var(--on-deep-muted); font-size: var(--step--1); }
 .identity a:hover { color: var(--lime); }
@@ -442,7 +456,7 @@ dialog::backdrop { background: var(--backdrop); }
     --paper: white; --ink: #121212; --muted: #3c4a44; --rule: #888; --accent-ink: #245943; --quote-rule: #666;
   }
   body { background: white; color: #121212; font-size: 11pt; }
-  .masthead, .skip-link, #workbench, #sources, .packet-actions, #download-error, #career, #showcase, dialog { display: none !important; }
+  .theme-toggle, .masthead, .skip-link, #workbench, #sources, .packet-actions, #download-error, #career, #showcase, dialog { display: none !important; }
   .wrap { width: 100%; margin: 0; padding: 0; }
   #packet, #packet[hidden] { display: block !important; max-width: none; border: 0; padding: 0; margin: 0; color: #121212; background: white; }
   .packet-item { border-color: #888; }
