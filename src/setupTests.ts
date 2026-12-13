@@ -36,31 +36,8 @@ afterAll(() => {
   console.warn = originalWarn;
 });
 
-// Mock MCP servers for testing
-(global as any).mockMCPServers = {
-  'github-projects': {
-    connected: true,
-    tools: ['fetch_github_repos', 'fetch_github_profile']
-  },
-  'resume-tips': {
-    connected: true,
-    tools: ['get_resume_tips', 'analyze_resume_section']
-  },
-  'roadmap-data': {
-    connected: true,
-    tools: ['get_career_roadmap', 'get_learning_resources']
-  },
-  'portfolio-analyzer': {
-    connected: true,
-    tools: ['analyze_github_activity', 'find_skill_gaps']
-  }
-};
-
 // Mock fetch for API calls
 global.fetch = jest.fn();
-
-// Mock GitHubService for tests
-jest.mock('./services/GitHubService');
 
 // Mock ResizeObserver
 global.ResizeObserver = jest.fn().mockImplementation(() => ({
