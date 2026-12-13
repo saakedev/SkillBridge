@@ -6,6 +6,9 @@ const careerRoles = {
   backend: { title: 'Backend developer', project: 'catalog API', skills: ['node', 'python', 'sql', 'api', 'docker'] },
   fullstack: { title: 'Full-stack developer', project: 'searchable catalog with a web UI and API', skills: ['react', 'node', 'typescript', 'sql', 'aws'] },
   'data-science': { title: 'Data scientist', project: 'reproducible public dataset analysis', skills: ['python', 'sql', 'pandas', 'statistics', 'ml'] },
+  mobile: { title: 'Mobile developer', project: 'offline-first notes app with sync', skills: ['kotlin', 'swift', 'react-native', 'flutter', 'api'] },
+  devops: { title: 'DevOps / cloud engineer', project: 'containerised service with automated build and deploy', skills: ['shell', 'docker', 'ci', 'kubernetes', 'terraform', 'aws'] },
+  'ml-engineer': { title: 'Machine learning engineer', project: 'trained model served behind an API', skills: ['python', 'ml', 'pytorch', 'mlflow', 'docker'] },
 };
 
 const careerSkills = {
@@ -37,6 +40,26 @@ const careerSkills = {
     'Compare two groups on one measure and describe the uncertainty in the result.', 'Publish the dataset source, method, result and one limitation.'],
   ml: ['Machine learning', ['machine-learning', 'scikit-learn', 'sklearn'], 6, 'scikit-learn · Getting started', 'https://scikit-learn.org/stable/getting_started.html',
     'Compare a simple baseline and one model on a held-out dataset.', 'Publish the split, metric and one example where the model fails.'],
+  kotlin: ['Kotlin (Android)', ['kotlin', 'android', 'jetpack-compose'], 5, 'Kotlin · Get started', 'https://kotlinlang.org/docs/getting-started.html',
+    'Build an Android screen that lists saved items and keeps them after the app restarts.', 'Publish a screen recording of add, restart and reopen, and a unit test for the storage layer.'],
+  swift: ['Swift (iOS)', ['swift', 'ios', 'swiftui'], 5, 'Swift.org · Getting started', 'https://www.swift.org/getting-started/',
+    'Build an iOS view that lists items and handles an empty and an error state.', 'Include screenshots of all three states and the test target that covers the list model.'],
+  'react-native': ['React Native', ['react-native', 'expo'], 5, 'React Native · Introduction', 'https://reactnative.dev/docs/getting-started',
+    'Build a cross-platform list screen that works offline and syncs when the network returns.', 'Document how you tested offline mode and show it running on Android and iOS.'],
+  flutter: ['Flutter', ['dart', 'flutter'], 5, 'Flutter · Get started', 'https://docs.flutter.dev/get-started',
+    'Build a Flutter screen with a form that validates input and saves locally.', 'Publish a widget test for invalid input and screenshots on two screen sizes.'],
+  shell: ['Shell scripting', ['shell', 'bash', 'shell-script', 'linux'], 3, 'GNU · Bash reference manual', 'https://www.gnu.org/software/bash/manual/bash.html',
+    'Write a script that checks a service is healthy and exits non-zero when it is not.', 'Commit the script with usage notes and an example of a failing check.'],
+  ci: ['CI/CD', ['github-actions', 'ci', 'ci-cd', 'continuous-integration'], 3, 'GitHub Actions · Quickstart', 'https://docs.github.com/en/actions/writing-workflows/quickstart',
+    'Add a workflow that installs, tests and builds the project on every pull request.', 'Link a passing run and a run that failed on a broken test.'],
+  kubernetes: ['Kubernetes', ['kubernetes', 'k8s', 'helm'], 6, 'Kubernetes · Learn Kubernetes basics', 'https://kubernetes.io/docs/tutorials/kubernetes-basics/',
+    'Deploy the service to a local cluster with a readiness probe and two replicas.', 'Commit the manifests and document the apply, rollout and rollback commands.'],
+  terraform: ['Terraform', ['terraform', 'hcl', 'infrastructure-as-code'], 5, 'Terraform · Get started on AWS', 'https://developer.hashicorp.com/terraform/tutorials/aws-get-started',
+    'Describe the service infrastructure as code with variables and a remote-state plan.', 'Commit the configuration and a plan output, and document how to destroy it.'],
+  pytorch: ['PyTorch', ['pytorch', 'torch', 'deep-learning'], 6, 'PyTorch · Learn the basics', 'https://docs.pytorch.org/tutorials/beginner/basics/intro.html',
+    'Train a small network on a public dataset and save the trained weights.', 'Publish the training script, the evaluation metric and the seed used to reproduce it.'],
+  mlflow: ['Experiment tracking', ['mlflow', 'mlops', 'experiment-tracking'], 4, 'MLflow · Documentation', 'https://mlflow.org/docs/latest/',
+    'Track parameters, metrics and the model artifact for at least two training runs.', 'Document how to compare the runs and load the chosen model for serving.'],
 };
 
 const githubName = /^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i;
