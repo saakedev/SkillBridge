@@ -577,7 +577,7 @@ function registerTests() {
     assert.deepEqual(await page.locator('#candidates mark').allTextContents(), ['SQL', 'sQl']);
   });
 
-  scenario('reset is deliberate, blank input recovers, and reload discards memory', async page => {
+  scenario('reset is deliberate, blank input recovers, and reload keeps the saved draft until reset', async page => {
     await notes(page).fill('Only in this tab');
     await showSources(page);
     await page.getByRole('button', { name: 'Start blank' }).click();
@@ -593,6 +593,14 @@ function registerTests() {
     assert.equal(await page.locator('#queue-list button').count(), 0);
     await requirements(page).fill('Synthetic private draft');
     assert.equal(await active(page).innerText(), 'Synthetic private draft');
+    await page.reload();
+    await page.getByRole('button', { name: 'Interview prep', exact: true }).click();
+    assert.equal(await active(page).innerText(), 'Synthetic private draft');
+    assert.equal(await notes(page).inputValue(), '');
+    await showSources(page);
+    await page.getByRole('button', { name: 'Reload sample' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Discard draft' }).click();
+    assert.equal(await active(page).innerText(), 'SQL reporting');
     await page.reload();
     await page.getByRole('button', { name: 'Interview prep', exact: true }).click();
     assert.equal(await active(page).innerText(), 'SQL reporting');
