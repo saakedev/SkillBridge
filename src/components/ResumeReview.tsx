@@ -1,105 +1,49 @@
-import React, { useState, useCallback } from 'react';
-import { FileText, CheckCircle, AlertCircle, XCircle, ChevronDown, ChevronUp, Upload, Loader2 } from 'lucide-react';
+import React, { useState } from 'react';
+import { FileText, CheckCircle, AlertCircle, ChevronDown, ChevronUp, Upload, Loader2 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Button } from './ui/button';
+import { Textarea } from './ui/textarea';
 import { usePersonalizedResumeAnalysis } from '../hooks/usePersonalizedMCP';
 
-interface ResumeScore {
-  overall: number;
-  sections: {
-    name: string;
-    score: number;
-    status: 'good' | 'warning' | 'error';
-  }[];
-}
+const MIN_CHARACTERS = 50;
+const MAX_CHARACTERS = 50000;
 
-interface Suggestion {
-  type: 'good' | 'warning' | 'error';
-  title: string;
-  description: string;
+function scoreTone(points: number, max: number) {
+  const ratio = max > 0 ? points / max : 0;
+  if (ratio >= 0.8) return 'text-green-600';
+  if (ratio >= 0.5) return 'text-yellow-600';
+  return 'text-red-600';
 }
 
 export function ResumeReview() {
   const [isExpanded, setIsExpanded] = useState(true);
-  const [resumeContent, setResumeContent] = useState<string>('');
-  const [uploadedFile, setUploadedFile] = useState<File | null>(null);
+  const [draft, setDraft] = useState('');
+  const [submitted, setSubmitted] = useState('');
+  const [fileName, setFileName] = useState<string | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
 
-  // Live MCP integration for resume analysis
-  const { 
-    data: analysisData, 
-    loading: analysisLoading, 
-    error: analysisError,
-    refetch: refetchAnalysis 
-  } = usePersonalizedResumeAnalysis(resumeContent);
+  const { data, loading, error, refetch } = usePersonalizedResumeAnalysis(submitted);
 
-  // Handle file upload and text extraction
-  const handleFileUpload = useCallback(async (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFile = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
+    event.target.value = '';
     if (!file) return;
-
-    setUploadedFile(file);
-
-    try {
-      const text = await extractTextFromFile(file);
-      setResumeContent(text);
-    } catch (error) {
-      console.error('Error extracting text from file:', error);
+    setFileError(null);
+    if (!(file.type === 'text/plain' || file.name.toLowerCase().endsWith('.txt'))) {
+      setFileError('Only plain-text (.txt) files can be read here. Copy the text out of a PDF or Word file and paste it below.');
+      return;
     }
-  }, []);
-
-  // Extract text from uploaded file
-  const extractTextFromFile = (file: File): Promise<string> => {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      
-      reader.onload = (e) => {
-        const text = e.target?.result as string;
-        resolve(text);
-      };
-      
-      reader.onerror = () => {
-        reject(new Error('Failed to read file'));
-      };
-      
-      // For now, we'll handle text files. In production, you'd want PDF parsing
-      if (file.type === 'text/plain' || file.name.endsWith('.txt')) {
-        reader.readAsText(file);
-      } else {
-        // For other file types, we'll use a placeholder
-        resolve(`Resume content from ${file.name} - File parsing would be implemented here`);
-      }
-    });
+    const reader = new FileReader();
+    reader.onload = () => {
+      setDraft(String(reader.result || '').slice(0, MAX_CHARACTERS));
+      setFileName(file.name);
+    };
+    reader.onerror = () => setFileError('That file could not be read.');
+    reader.readAsText(file);
   };
 
-  // Parse MCP response or use fallback data
-  const resumeScore: ResumeScore = analysisData?.score || {
-    overall: 0,
-    sections: []
-  };
-
-  const suggestions: Suggestion[] = analysisData?.suggestions || [];
-
-  // Show upload prompt if no resume is uploaded
-  const showUploadPrompt = !resumeContent && !analysisLoading;
-
-  const getStatusIcon = (status: string) => {
-    switch (status) {
-      case 'good':
-        return <CheckCircle className="w-4 h-4 text-green-500" />;
-      case 'warning':
-        return <AlertCircle className="w-4 h-4 text-yellow-500" />;
-      case 'error':
-        return <XCircle className="w-4 h-4 text-red-500" />;
-      default:
-        return null;
-    }
-  };
-
-  const getScoreColor = (score: number) => {
-    if (score >= 80) return 'text-green-500';
-    if (score >= 60) return 'text-yellow-500';
-    return 'text-red-500';
-  };
+  const trimmed = draft.trim();
+  const canSubmit = trimmed.length >= MIN_CHARACTERS && trimmed !== submitted;
 
   return (
     <Card className="transition-colors duration-300">
@@ -109,165 +53,138 @@ export function ResumeReview() {
             <FileText className="w-5 h-5" />
             <CardTitle className="text-lg">Resume Review</CardTitle>
           </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setIsExpanded(!isExpanded)}
-          >
+          <Button variant="ghost" size="sm" onClick={() => setIsExpanded(!isExpanded)} aria-label={isExpanded ? 'Collapse' : 'Expand'}>
             {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
           </Button>
         </div>
       </CardHeader>
 
       {isExpanded && (
-        <CardContent className="space-y-6">
-          {/* Loading State */}
-          {analysisLoading && (
-            <div className="flex items-center justify-center py-12">
-              <Loader2 className="w-8 h-8 animate-spin mr-3" />
-              <div className="text-center">
-                <p className="text-sm font-medium">Analyzing your resume...</p>
-                <p className="text-xs text-muted-foreground mt-1">This may take a few moments</p>
-              </div>
+        <CardContent className="space-y-5">
+          <div className="space-y-3">
+            <label htmlFor="resume-text" className="text-sm font-medium">
+              Paste your resume as plain text
+            </label>
+            <Textarea
+              id="resume-text"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value.slice(0, MAX_CHARACTERS))}
+              placeholder="Experience, projects, skills, education..."
+              rows={8}
+            />
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="sm" disabled={!canSubmit || loading} onClick={() => setSubmitted(trimmed)}>
+                {loading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
+                Score resume
+              </Button>
+              <label className="relative inline-flex">
+                <input
+                  type="file"
+                  accept=".txt,text/plain"
+                  onChange={handleFile}
+                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                  aria-label="Load a .txt file"
+                />
+                <span className="inline-flex items-center rounded-md border px-3 py-1.5 text-sm">
+                  <Upload className="w-4 h-4 mr-2" />
+                  Load .txt file
+                </span>
+              </label>
+              {fileName && <span className="text-xs text-muted-foreground">Loaded {fileName}</span>}
             </div>
-          )}
+            {trimmed.length > 0 && trimmed.length < MIN_CHARACTERS && (
+              <p className="text-xs text-muted-foreground">Add at least {MIN_CHARACTERS} characters to score it.</p>
+            )}
+            {fileError && <p className="text-xs text-destructive">{fileError}</p>}
+            <p className="text-xs text-muted-foreground">
+              The text is sent to the SkillBridge API to be scored and is not stored.
+            </p>
+          </div>
 
-          {/* Error State */}
-          {analysisError && (
+          {error && (
             <div className="p-4 bg-destructive/10 border border-destructive/20 rounded-lg">
               <div className="flex items-center gap-2 mb-2">
                 <AlertCircle className="w-4 h-4 text-destructive" />
-                <h4 className="text-sm font-medium text-destructive">Analysis Failed</h4>
+                <h4 className="text-sm font-medium text-destructive">Could not score the resume</h4>
               </div>
-              <p className="text-sm text-muted-foreground mb-3">{analysisError}</p>
-              <Button size="sm" variant="outline" onClick={refetchAnalysis}>
-                Try Again
-              </Button>
+              <p className="text-sm text-muted-foreground mb-3">{error}</p>
+              <Button size="sm" variant="outline" onClick={refetch}>Try again</Button>
             </div>
           )}
 
-          {/* Upload Prompt */}
-          {showUploadPrompt && (
-            <div className="text-center py-12">
-              <Upload className="w-12 h-12 mx-auto mb-4 text-muted-foreground" />
-              <h3 className="text-lg font-semibold mb-2">Upload Your Resume</h3>
-              <p className="text-sm text-muted-foreground mb-6">
-                Upload a plain-text (.txt) copy to check it against a published rubric
-              </p>
-              <div className="relative">
-                <input
-                  type="file"
-                  accept=".txt,.pdf,.doc,.docx"
-                  onChange={handleFileUpload}
-                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                />
-                <Button>
-                  <Upload className="w-4 h-4 mr-2" />
-                  Choose File
-                </Button>
-              </div>
-            </div>
-          )}
-
-          {/* Analysis Results */}
-          {!analysisLoading && !analysisError && resumeContent && (
-            <>
-              {/* Overall Score */}
-              <div className={`p-4 rounded-lg border-l-4 ${
-                resumeScore.overall >= 80 
-                  ? 'border-green-500 bg-green-50' 
-                  : resumeScore.overall >= 60 
-                    ? 'border-yellow-500 bg-yellow-50'
-                    : 'border-red-500 bg-red-50'
-              }`}>
+          {data && !loading && !error && (
+            <div className="space-y-5">
+              <div className="p-4 rounded-lg border">
                 <div className="flex items-center justify-between">
                   <div>
-                    <h3 className="text-lg">Overall Score</h3>
-                    <p className="text-sm text-muted-foreground">
-                      Scored by a fixed, published rubric
-                    </p>
+                    <h3 className="text-base font-medium">Score for {data.role.title}</h3>
+                    <p className="text-xs text-muted-foreground">{data.words} words checked against a fixed rubric</p>
                   </div>
-                  <div className={`text-3xl font-bold ${getScoreColor(resumeScore.overall)}`}>
-                    {resumeScore.overall}%
+                  <div className={`text-3xl font-bold ${scoreTone(data.overallScore, data.maxScore)}`}>
+                    {data.overallScore}<span className="text-base text-muted-foreground">/{data.maxScore}</span>
                   </div>
                 </div>
-                <div className="w-full bg-muted rounded-full h-2 mt-3">
-                  <div 
-                    className="bg-primary h-2 rounded-full transition-all duration-300"
-                    style={{ width: `${resumeScore.overall}%` }}
-                  />
+                {data.role.note && <p className="text-xs text-muted-foreground mt-2">{data.role.note}</p>}
+              </div>
+
+              <div>
+                <h4 className="text-sm font-medium mb-2">Breakdown</h4>
+                <div className="space-y-2">
+                  {data.breakdown.map((item) => (
+                    <div key={item.criterion} className="p-3 rounded-lg bg-muted/50">
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm">{item.criterion}</span>
+                        <span className={`text-sm font-medium ${scoreTone(item.points, item.max)}`}>
+                          {item.points}/{item.max}
+                        </span>
+                      </div>
+                      <p className="text-xs text-muted-foreground mt-1">{item.detail}</p>
+                    </div>
+                  ))}
                 </div>
               </div>
 
-              {/* Section Breakdown */}
-              {resumeScore.sections.length > 0 && (
-                <div>
-                  <h4 className="text-sm mb-3">Section Analysis</h4>
-                  <div className="space-y-2">
-                    {resumeScore.sections.map((section) => (
-                      <div key={section.name} className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
-                        <div className="flex items-center space-x-3">
-                          {getStatusIcon(section.status)}
-                          <span className="text-sm">{section.name}</span>
-                        </div>
-                        <div className="flex items-center space-x-2">
-                          <span className={`text-sm font-medium ${getScoreColor(section.score)}`}>
-                            {section.score}%
-                          </span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+              {(data.keywords.present.length > 0 || data.keywords.missing.length > 0) && (
+                <div className="text-sm space-y-1">
+                  {data.keywords.present.length > 0 && (
+                    <p><span className="font-medium">Role keywords found:</span> {data.keywords.present.join(', ')}</p>
+                  )}
+                  {data.keywords.missing.length > 0 && (
+                    <p><span className="font-medium">Not mentioned:</span> {data.keywords.missing.join(', ')}</p>
+                  )}
                 </div>
               )}
 
-              {/* Rubric suggestions */}
-              {suggestions.length > 0 && (
+              {data.improvements.length > 0 && (
                 <div>
-                  <h4 className="text-sm mb-3">What to improve</h4>
-                  <div className="space-y-3">
-                    {suggestions.map((suggestion, index) => (
-                      <div key={index} className={`p-3 rounded-lg border-l-4 ${
-                        suggestion.type === 'good' 
-                          ? 'border-green-500 bg-green-50'
-                          : suggestion.type === 'warning'
-                            ? 'border-yellow-500 bg-yellow-50'
-                            : 'border-red-500 bg-red-50'
-                      }`}>
-                        <div className="flex items-start space-x-3">
-                          {getStatusIcon(suggestion.type)}
-                          <div className="flex-1">
-                            <h5 className="text-sm font-medium">{suggestion.title}</h5>
-                            <p className="text-xs mt-1 text-muted-foreground">
-                              {suggestion.description}
-                            </p>
-                          </div>
-                        </div>
-                      </div>
+                  <h4 className="text-sm font-medium mb-2">What to improve</h4>
+                  <ul className="space-y-2">
+                    {data.improvements.map((tip) => (
+                      <li key={tip} className="flex items-start gap-2 text-sm">
+                        <AlertCircle className="w-4 h-4 mt-0.5 text-yellow-600 shrink-0" />
+                        <span>{tip}</span>
+                      </li>
                     ))}
-                  </div>
+                  </ul>
                 </div>
               )}
 
-              {/* Upload New Resume */}
-              <div className="p-4 border-2 border-dashed border-muted rounded-lg text-center">
-                <Upload className="w-8 h-8 mx-auto mb-2 text-muted-foreground" />
-                <p className="text-sm mb-2">
-                  {uploadedFile ? `Current: ${uploadedFile.name}` : 'Upload updated resume for re-analysis'}
-                </p>
-                <div className="relative">
-                  <input
-                    type="file"
-                    accept=".txt,.pdf,.doc,.docx"
-                    onChange={handleFileUpload}
-                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                  />
-                  <Button variant="outline" size="sm">
-                    Choose File
-                  </Button>
+              {data.strengths.length > 0 && (
+                <div>
+                  <h4 className="text-sm font-medium mb-2">Already working</h4>
+                  <ul className="space-y-2">
+                    {data.strengths.map((point) => (
+                      <li key={point} className="flex items-start gap-2 text-sm">
+                        <CheckCircle className="w-4 h-4 mt-0.5 text-green-600 shrink-0" />
+                        <span>{point}</span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
-              </div>
-            </>
+              )}
+
+              <p className="text-xs text-muted-foreground">{data.method}</p>
+            </div>
           )}
         </CardContent>
       )}
