@@ -11,6 +11,8 @@ const {
   signSession,
   verifySession,
 } = require("./lib/session");
+const { learningRoadmap, scoreResume, skillGap } = require("./lib/analysis");
+const { publicGitHubSnapshot } = require("./lib/github");
 
 // Initialize Firebase Admin SDK
 admin.initializeApp();
@@ -444,9 +446,8 @@ const statusFor = (error, fallback = 500) => {
 /** Send an error response without leaking internal messages for 5xx errors. */
 const sendError = (res, error, fallback = 500) => {
   const status = statusFor(error, fallback);
-  const message = status >= 500 && !(error && error.name === 'ConfigError')
-    ? 'Internal server error'
-    : error.message;
+  const exposed = error && ['ConfigError', 'GitHubError'].includes(error.name);
+  const message = status >= 500 && !exposed ? 'Internal server error' : error.message;
   res.status(status).json({ error: message });
 };
 
@@ -529,127 +530,100 @@ exports.profilesProgress = withAuth(async (req, res, { userId }) => {
   }
 });
 
-// MCP GitHub Analysis endpoint - CRITICAL: Prevents infinite loop
-exports.mcpGithubAnalysis = withAuth((req, res) => {
-  res.json({
+// Analysis endpoints. Everything is computed from public GitHub data, the
+// user's profile and the text they send; see functions/lib/analysis.js for the
+// method. Clients cannot choose whose GitHub account is analysed.
+
+/** GitHub snapshot for the signed-in user, or null with a reason. */
+const githubSnapshotFor = async (user) => {
+  try {
+    return { snapshot: await publicGitHubSnapshot(user.username), githubError: null };
+  } catch (error) {
+    logger.warn('GitHub snapshot unavailable', { userId: user.id, reason: error.message });
+    return { snapshot: null, githubError: error.message };
+  }
+};
+
+const targetRoleFor = (req, profile) => {
+  const fromBody = req.body && typeof req.body.targetRole === 'string' ? req.body.targetRole : '';
+  return (profile && profile.targetRole) || fromBody || 'fullstack-developer';
+};
+
+exports.mcpGithubAnalysis = withAuth(async (req, res, { user }) => {
+  const snapshot = await publicGitHubSnapshot(user.username);
+  res.setHeader('Cache-Control', 'private, max-age=300');
+  return res.json({
     success: true,
     data: {
-      repositories: [],
-      analysis: { totalRepos: 0, languages: [], skillsDetected: [], recommendations: [] }
+      username: snapshot.username,
+      fetchedAt: snapshot.fetchedAt,
+      repositories: snapshot.repositories.slice(0, 20),
+      analysis: snapshot.analysis
     }
   });
 });
 
-// MCP Skills Analysis endpoint - CRITICAL: Prevents infinite loop
-exports.mcpSkillsAnalysis = withAuth((req, res) => {
-  res.json({
-    success: true,
-    data: { skillGaps: [], recommendations: [], learningPath: [] }
+const skillGapHandler = async (req, res, { userId, user }) => {
+  const profile = await getProfile(userId);
+  const { snapshot, githubError } = await githubSnapshotFor(user);
+  const gap = skillGap({
+    targetRole: targetRoleFor(req, profile),
+    analysis: snapshot ? snapshot.analysis : null,
+    declaredSkills: (profile && profile.techStack) || []
   });
-});
-
-// MCP Skill Gap Analysis endpoint
-exports.mcpSkillGapAnalysis = withAuth((req, res) => {
-  const { username, targetRole, userContext } = req.body || {};
-  res.json({
+  return res.json({
     success: true,
     data: {
-      skillGaps: [
-        { skill: 'React', currentLevel: 'Intermediate', requiredLevel: 'Advanced', priority: 'High' },
-        { skill: 'TypeScript', currentLevel: 'Beginner', requiredLevel: 'Intermediate', priority: 'Medium' }
-      ],
-      recommendations: [
-        'Focus on advanced React patterns like custom hooks and context optimization',
-        'Practice TypeScript with complex type definitions and generics'
-      ],
-      learningPath: [
-        { step: 1, topic: 'Advanced React Patterns', estimatedHours: 20 },
-        { step: 2, topic: 'TypeScript Deep Dive', estimatedHours: 15 }
-      ],
-      targetRole: targetRole || 'Full Stack Developer',
+      ...gap,
+      github: snapshot ? { username: snapshot.username, fetchedAt: snapshot.fetchedAt, repositories: snapshot.analysis.totalRepos } : null,
+      githubError,
       analysisDate: new Date().toISOString()
     }
   });
-});
+};
 
-// MCP Learning Roadmap endpoint
-exports.mcpLearningRoadmap = withAuth((req, res) => {
-  const { targetRole, currentSkills, userContext } = req.body || {};
-  res.json({
+exports.mcpSkillsAnalysis = withAuth(skillGapHandler);
+exports.mcpSkillGapAnalysis = withAuth(skillGapHandler);
+
+exports.mcpLearningRoadmap = withAuth(async (req, res, { userId, user }) => {
+  const profile = await getProfile(userId);
+  const { snapshot, githubError } = await githubSnapshotFor(user);
+  const targetRole = targetRoleFor(req, profile);
+  const gap = skillGap({
+    targetRole,
+    analysis: snapshot ? snapshot.analysis : null,
+    declaredSkills: (profile && profile.techStack) || []
+  });
+  const roadmapId = `${(profile && profile.targetRole) || targetRole}-roadmap`;
+  const progress = profile && profile.roadmapProgress && profile.roadmapProgress[roadmapId];
+  return res.json({
     success: true,
     data: {
-      roadmap: {
-        title: `${targetRole || 'Full Stack Developer'} Learning Path`,
-        phases: [
-          {
-            phase: 1,
-            title: 'Foundation',
-            duration: '2-3 months',
-            skills: ['HTML/CSS', 'JavaScript Fundamentals', 'Git/GitHub'],
-            completed: true
-          },
-          {
-            phase: 2,
-            title: 'Frontend Development',
-            duration: '3-4 months',
-            skills: ['React', 'TypeScript', 'State Management'],
-            completed: false
-          },
-          {
-            phase: 3,
-            title: 'Backend Development',
-            duration: '3-4 months',
-            skills: ['Node.js', 'Express', 'Database Design'],
-            completed: false
-          }
-        ],
-        resources: [
-          { title: 'React Documentation', url: 'https://react.dev', type: 'documentation' },
-          { title: 'TypeScript Handbook', url: 'https://typescriptlang.org', type: 'documentation' }
-        ],
-        estimatedCompletion: '8-11 months'
-      }
+      ...learningRoadmap({
+        gap,
+        timeCommitment: profile && profile.timeCommitment,
+        completedSteps: (progress && progress.completedSteps) || []
+      }),
+      roadmapId,
+      githubError
     }
   });
 });
 
-// MCP Resume Analysis endpoint
-exports.mcpResumeAnalysis = withAuth((req, res) => {
-  const { resumeContent, userContext } = req.body || {};
-  res.json({
-    success: true,
-    data: {
-      analysis: {
-        overallScore: 75,
-        strengths: [
-          'Strong technical skills section',
-          'Relevant work experience',
-          'Clear project descriptions'
-        ],
-        improvements: [
-          'Add more quantifiable achievements',
-          'Include keywords for ATS optimization',
-          'Improve formatting consistency'
-        ],
-        sections: {
-          summary: { score: 70, feedback: 'Good but could be more targeted' },
-          experience: { score: 80, feedback: 'Strong experience section' },
-          skills: { score: 75, feedback: 'Comprehensive but needs organization' },
-          education: { score: 85, feedback: 'Well presented' }
-        },
-        atsCompatibility: 68,
-        keywords: {
-          present: ['JavaScript', 'React', 'Node.js'],
-          missing: ['TypeScript', 'AWS', 'Docker']
-        }
-      },
-      suggestions: [
-        'Add TypeScript to your skills section',
-        'Include cloud platform experience',
-        'Quantify your project impacts with metrics'
-      ]
-    }
-  });
+exports.mcpResumeAnalysis = withAuth(async (req, res, { userId }) => {
+  if (req.method !== 'POST') {
+    return res.status(405).json({ error: 'Method not allowed' });
+  }
+  const text = req.body && typeof req.body.resumeContent === 'string' ? req.body.resumeContent : '';
+  if (text.trim().length < 50) {
+    return res.status(400).json({ error: 'Paste at least a few lines of résumé text (plain text, 50 characters or more).' });
+  }
+  if (text.length > 50000) {
+    return res.status(413).json({ error: 'Résumé text is too long (limit 50,000 characters).' });
+  }
+  const profile = await getProfile(userId);
+  const result = scoreResume({ text, targetRole: targetRoleFor(req, profile) });
+  return res.json({ success: true, data: result });
 });
 
 // GitHub OAuth redirect. Sets a short-lived state cookie so the callback can

@@ -5,13 +5,6 @@ import { Button } from './ui/button';
 import { useAuth } from '../contexts/AuthContext';
 import { useSecureGitHubRepositories, useSecureUserStats } from '../hooks/useSecureData';
 
-interface GitHubStats {
-  commits: number;
-  pullRequests: number;
-  stars: number;
-  contributions: number;
-}
-
 export function GitHubActivity() {
   const [isExpanded, setIsExpanded] = useState(true);
   
@@ -37,12 +30,10 @@ export function GitHubActivity() {
   const isLoading = reposLoading || statsLoading;
   const error = reposError || statsError;
 
-  // Calculate stats from real data
-  const stats: GitHubStats = {
-    commits: userStats?.totalRepos || 0,
-    pullRequests: Math.floor((userStats?.totalRepos || 0) * 0.3), // Estimate
-    stars: userStats?.totalStars || 0,
-    contributions: userStats?.totalRepos || 0
+  // Counts come straight from the public GitHub API; nothing is estimated.
+  const stats = {
+    repositories: userStats?.totalRepos || 0,
+    stars: userStats?.totalStars || 0
   };
 
   // Calculate top languages
@@ -101,9 +92,6 @@ export function GitHubActivity() {
                   Unable to load GitHub data. Please check your connection and try again.
                 </p>
               </div>
-              <Button variant="outline" size="sm">
-                Retry
-              </Button>
             </div>
           )}
 
@@ -117,7 +105,7 @@ export function GitHubActivity() {
                     <GitCommit className="w-4 h-4 text-green-500" />
                     <span className="text-sm">Repositories</span>
                   </div>
-                  <p className="text-2xl mt-1">{stats.commits}</p>
+                  <p className="text-2xl mt-1">{stats.repositories}</p>
                   <p className="text-xs text-muted-foreground">
                     Total public
                   </p>
@@ -194,22 +182,6 @@ export function GitHubActivity() {
                 </div>
               </div>
 
-              {/* Contribution Goal */}
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <h4 className="text-sm">Repository Goal</h4>
-                  <span className="text-sm">{stats.commits}/50</span>
-                </div>
-                <div className="w-full bg-muted rounded-full h-2">
-                  <div 
-                    className="bg-primary h-2 rounded-full transition-all duration-300"
-                    style={{ width: `${Math.min((stats.commits / 50) * 100, 100)}%` }}
-                  />
-                </div>
-                <p className="text-xs mt-1 text-muted-foreground">
-                  {Math.max(50 - stats.commits, 0)} repositories to reach your goal
-                </p>
-              </div>
             </>
           )}
         </CardContent>
