@@ -5,10 +5,13 @@ const admin = require("firebase-admin");
 const {
   AuthError,
   bearerToken,
+  allowedReturnOrigin,
   createOAuthState,
+  packOAuthCookie,
   readCookie,
   safeEqual,
   signSession,
+  unpackOAuthCookie,
   verifySession,
 } = require("./lib/session");
 const { learningRoadmap, scoreResume, skillGap } = require("./lib/analysis");
@@ -662,10 +665,13 @@ exports.mcpResumeAnalysis = withAuth(async (req, res, { userId }) => {
 });
 
 // GitHub OAuth redirect. Sets a short-lived state cookie so the callback can
-// reject responses it did not ask for (login CSRF).
+// reject responses it did not ask for (login CSRF). `return_to` names the app
+// origin that started sign-in (e.g. the Vercel site); it is kept only when it
+// is in ALLOWED_ORIGINS, so the callback can send the user back there.
 exports.githubAuth = onRequest((req, res) => {
   corsHandler(req, res, () => {
     const state = createOAuthState();
+    const returnOrigin = allowedReturnOrigin(req.query.return_to, ALLOWED_ORIGINS);
     const redirectUri = `${API_BASE_URL}/api/auth/github/callback`;
     const params = new URLSearchParams({
       client_id: GITHUB_CLIENT_ID,
@@ -675,7 +681,7 @@ exports.githubAuth = onRequest((req, res) => {
       allow_signup: 'true',
     });
     res.setHeader('Cache-Control', 'no-store');
-    res.setHeader('Set-Cookie', `${OAUTH_STATE_COOKIE}=${state}; Max-Age=${OAUTH_STATE_MAX_AGE_SECONDS}; Path=/api/auth/github; HttpOnly; Secure; SameSite=Lax`);
+    res.setHeader('Set-Cookie', `${OAUTH_STATE_COOKIE}=${packOAuthCookie(state, returnOrigin)}; Max-Age=${OAUTH_STATE_MAX_AGE_SECONDS}; Path=/api/auth/github; HttpOnly; Secure; SameSite=Lax`);
     res.redirect(`https://github.com/login/oauth/authorize?${params.toString()}`);
   });
 });
@@ -686,7 +692,9 @@ exports.githubAuth = onRequest((req, res) => {
 exports.githubCallback = onRequest((req, res) => {
   corsHandler(req, res, async () => {
     const { code, error, state } = req.query;
-    const frontendUrl = FRONTEND_URL;
+    const cookie = unpackOAuthCookie(readCookie(req.headers.cookie, OAUTH_STATE_COOKIE));
+    // Send the user back to the site they signed in from, if it is allowed.
+    const frontendUrl = allowedReturnOrigin(cookie.returnOrigin, ALLOWED_ORIGINS) || FRONTEND_URL;
     const fail = (reason) => res.redirect(`${frontendUrl}/auth/callback?error=${encodeURIComponent(reason)}`);
 
     res.setHeader('Cache-Control', 'no-store');
@@ -698,7 +706,7 @@ exports.githubCallback = onRequest((req, res) => {
       return fail(error === 'access_denied' ? 'access_denied' : 'authentication_failed');
     }
 
-    const expectedState = readCookie(req.headers.cookie, OAUTH_STATE_COOKIE);
+    const expectedState = cookie.state;
     if (!expectedState || typeof state !== 'string' || !safeEqual(expectedState, state)) {
       logger.warn('GitHub OAuth state mismatch');
       return fail('state_mismatch');
