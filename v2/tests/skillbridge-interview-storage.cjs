@@ -80,3 +80,17 @@ scenario('unreadable or unwritable storage falls back without losing the page', 
   await page.locator('#draft-status', { hasText: /could not save/ }).waitFor();
   assert.equal(await notes(page).inputValue(), 'Kept in memory');
 });
+
+scenario('another tab’s edits sync without moving this tab off its requirement', async (page, host) => {
+  await page.goto(host.url + '#/interview');
+  const other = await page.context().newPage();
+  await other.goto(host.url + '#/interview');
+  await other.locator('#queue-list button', { hasText: 'Stakeholder interviews' }).click();
+  await queue(page).first().click();
+  await notes(page).fill('Synthetic note from the first tab');
+  await other.locator('#queue-list button', { hasText: 'SQL reporting' }).filter({ hasText: 'Needs evidence' }).waitFor();
+  assert.equal(await other.locator('#active-title').innerText(), 'Stakeholder interviews');
+  assert.equal(await other.getByLabel('Your answer notes').inputValue(), '');
+  await other.locator('#queue-list button', { hasText: 'SQL reporting' }).click();
+  assert.equal(await other.getByLabel('Your answer notes').inputValue(), 'Synthetic note from the first tab');
+});
