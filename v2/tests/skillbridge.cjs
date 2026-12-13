@@ -18,6 +18,9 @@ const assets = new Map(['/', prefix].flatMap(base => [
   [base + 'theme.js', ['theme.js', 'text/javascript']],
   [base + 'portfolio-share.css', ['portfolio-share.css', 'text/css']],
   [base + 'portfolio.html', ['portfolio.html', 'text/html']],
+  [base + 'resume-import.js', ['resume-import.js', 'text/javascript']],
+  [base + 'vendor/pdfjs/pdf.min.mjs', ['vendor/pdfjs/pdf.min.mjs', 'text/javascript']],
+  [base + 'vendor/pdfjs/pdf.worker.min.mjs', ['vendor/pdfjs/pdf.worker.min.mjs', 'text/javascript']],
 ]));
 
 async function serve() {
