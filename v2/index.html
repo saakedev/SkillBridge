@@ -21,6 +21,7 @@
   <script src="./app.js" defer></script>
   <script src="./career-data.js" defer></script>
   <script src="./career.js" defer></script>
+  <script src="./resume-import.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to workspace</a>
@@ -188,6 +189,11 @@
           <label for="resume">Résumé excerpts</label>
           <p id="resume-help" class="help">Use bullets or a blank line between passages.</p>
           <textarea id="resume" rows="7" aria-describedby="resume-help" autocomplete="off" autocapitalize="off" spellcheck="false" dir="auto" placeholder="Paste the experience you want to practice"></textarea>
+          <div class="resume-import">
+            <label for="resume-file">Import a résumé file <span class="help">(PDF or Word .docx)</span></label>
+            <input type="file" id="resume-file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" aria-describedby="resume-import-status">
+            <p class="help" id="resume-import-status" role="status">The file is read in this browser and is not uploaded.</p>
+          </div>
         </div>
       </div>
       <div class="source-actions">
