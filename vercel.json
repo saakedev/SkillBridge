@@ -13,11 +13,6 @@
       "destination": "/index.html"
     }
   ],
-  "env": {
-    "REACT_APP_SINGULARITY_MODE": "production",
-    "REACT_APP_EVOLUTION_ENABLED": "true",
-    "REACT_APP_AUTONOMOUS_OPTIMIZATION": "true"
-  },
   "headers": [
     {
       "source": "/api/(.*)",

@@ -1,7 +1,5 @@
 interface LogEntry {
   timestamp: string;
-  protocol: string;
-  phase: string;
   traceId: string;
   level: 'INFO' | 'WARN' | 'ERROR' | 'DEBUG' | 'FATAL';
   component: string;
@@ -15,7 +13,7 @@ class TerminalLogger {
   private traceCounter = 0;
 
   private constructor() {
-    this.sessionTraceId = `SINGULARITY-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+    this.sessionTraceId = `session-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
   }
 
   static getInstance(): TerminalLogger {
@@ -32,8 +30,6 @@ class TerminalLogger {
   private log(level: LogEntry['level'], component: string, message: string, payload?: any): void {
     const logEntry: LogEntry = {
       timestamp: new Date().toISOString(),
-      protocol: "SINGULARITY",
-      phase: "RESURRECTION",
       traceId: this.sessionTraceId,
       level,
       component,
@@ -41,8 +37,12 @@ class TerminalLogger {
       payload
     };
 
-    // UNBREAKABLE LOGGING PROTOCOL - ALL OUTPUT MUST BE STRUCTURED JSON
-    console.log(JSON.stringify(logEntry));
+    // Structured JSON logs. Production builds keep only warnings and errors.
+    if (process.env.NODE_ENV === 'production' && (level === 'INFO' || level === 'DEBUG')) {
+      return;
+    }
+    const write = level === 'ERROR' || level === 'FATAL' ? console.error : level === 'WARN' ? console.warn : console.log;
+    write(JSON.stringify(logEntry));
   }
 
   info(component: string, message: string, payload?: any): void {

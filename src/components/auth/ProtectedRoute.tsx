@@ -15,11 +15,6 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   const { user, profile, isLoading, hasCompletedOnboarding } = useAuth();
   const location = useLocation();
 
-  // Development mode bypass
-  if (process.env.NODE_ENV === 'development' && location.pathname === '/dev') {
-    return <>{children}</>;
-  }
-
   // Show loading spinner while checking authentication
   if (isLoading) {
     return (
