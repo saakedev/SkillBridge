@@ -9,11 +9,9 @@ import { AuthCallback } from './components/auth/AuthCallback';
 import { ProtectedRoute } from './components/auth/ProtectedRoute';
 import { OnboardingQuiz } from './components/OnboardingQuiz';
 import { ProfileSetup } from './components/auth/ProfileSetup';
-import { DevLanding } from './components/DevLanding';
 import Dashboard from './components/Dashboard';
 import PublicProfile from './components/PublicProfile';
 import ProfileSettings from './components/ProfileSettings';
-import { CommandCenter } from './components/CommandCenter';
 import { 
   ErrorBoundary, 
   DashboardErrorBoundary, 
@@ -266,35 +264,6 @@ function App() {
                         </ProtectedRoute>
                       }
                     />
-                    <Route
-                      path="/command-center"
-                      element={
-                        <ProtectedRoute requireProfile={true}>
-                          <ErrorBoundary component="CommandCenter">
-                            <CommandCenter />
-                          </ErrorBoundary>
-                        </ProtectedRoute>
-                      }
-                    />
-
-                    {/* Development routes - bypass auth */}
-                    <Route 
-                      path="/dev" 
-                      element={
-                        <ErrorBoundary component="DevLanding">
-                          <DevLanding />
-                        </ErrorBoundary>
-                      } 
-                    />
-                    <Route 
-                      path="/dev-dashboard" 
-                      element={
-                        <DashboardErrorBoundary>
-                          <Dashboard />
-                        </DashboardErrorBoundary>
-                      } 
-                    />
-
                     {/* Catch all route */}
                     <Route path="*" element={<Navigate to="/" replace />} />
                   </Routes>

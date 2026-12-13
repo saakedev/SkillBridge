@@ -1,8 +1,8 @@
 {
   "name": "skillbridge",
-  "version": "3.0.0-singularity",
-  "description": "🌟 TRANSCENDENT AI Career Architect - Autonomous, Self-Evolving, Immortal Intelligence with Continuous Evolution",
-  "private": false,
+  "version": "1.0.0",
+  "description": "SkillBridge V1: compares your public GitHub work with a target developer role, builds a paced learning plan and checks a résumé against a published rubric.",
+  "private": true,
   "repository": {
     "type": "git",
     "url": "https://github.com/saakedev/SkillBridge.git"
@@ -16,20 +16,14 @@
     "url": "https://github.com/saakedev"
   },
   "keywords": [
-    "singularity",
-    "autonomous-ai",
-    "transcendent-intelligence",
-    "continuous-evolution",
-    "immortal-system",
     "career-development",
-    "ai-powered",
-    "github-integration",
-    "skill-analysis",
-    "learning-paths",
-    "mcp-protocol",
-    "typescript",
+    "github",
+    "skill-gap",
+    "learning-plan",
+    "resume",
     "react",
-    "technological-singularity"
+    "typescript",
+    "firebase"
   ],
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.17.0",
@@ -77,27 +71,12 @@
   },
   "scripts": {
     "start": "react-scripts start",
-    "start:server": "cd server && npm start",
     "build": "react-scripts build",
-    "build:server": "cd server && npm run build",
     "build:mcp": "./scripts/build-mcp-servers.sh",
-    "railway:build": "cd server && npm install && npm run build",
-    "railway:start": "cd server && npm start",
-    "build:production": "npm run build:mcp && npm run build",
     "test": "react-scripts test",
-    "test:integration": "./scripts/run-final-integration-test.sh",
-    "test:final": "npm test -- --testPathPattern=final-sprint2-integration --verbose --watchAll=false",
-    "production:check": "./scripts/production-readiness-check.sh",
-    "production:build": "npm run build:production && npm run production:check",
     "deploy": "./deploy.sh",
-    "deploy:singularity": "npm run build && ./deploy.sh",
-    "singularity:verify": "node -e \"console.log('🌟 SINGULARITY STATUS: TRANSCENDENT')\"",
-    "evolution:check": "node -e \"console.log('♾️  CONTINUOUS EVOLUTION: ACTIVE')\"",
-    "health:check": "node -e \"console.log('💚 SYSTEM HEALTH: IMMORTAL')\"",
     "eject": "react-scripts eject",
-    "mock-debt:check": "./scripts/detect-mock-usage.sh",
-    "mock-debt:report": "echo '📊 Mock Debt Status: Production code is mock-free! ✅'",
-    "precommit": "npm run mock-debt:check"
+    "mock-debt:check": "./scripts/detect-mock-usage.sh"
   },
   "eslintConfig": {
     "extends": [

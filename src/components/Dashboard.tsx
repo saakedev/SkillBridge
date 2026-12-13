@@ -4,9 +4,6 @@ import { GitHubActivity } from './GitHubActivity';
 import { ResumeReview } from './ResumeReview';
 import { SkillGapAnalysis } from './SkillGapAnalysis';
 import { LearningRoadmap } from './LearningRoadmap';
-import { JobMarketInsights } from './JobMarketInsights';
-import { InteractiveResumeReviewer } from './InteractiveResumeReviewer';
-import { AutonomousCareerInsights } from './AutonomousCareerInsights';
 import { Button } from './ui/button';
 import { RefreshCw, LogOut } from 'lucide-react';
 import { MCPErrorBoundary } from './MCPErrorBoundary';
@@ -129,9 +126,9 @@ export default function Dashboard() {
           </h1>
           <p className="text-lg text-muted-foreground">
             {profile?.targetRole ? (
-              <>Your journey to becoming a <span className="font-medium text-foreground">{profile.targetRole.replace('-', ' ')}</span> continues</>
+              <>Your plan for becoming a <span className="font-medium text-foreground">{profile.targetRole.replace(/-/g, ' ')}</span></>
             ) : (
-              'Your AI-powered career development companion'
+              'Your career plan, built from your public GitHub work'
             )}
           </p>
           {profile?.careerGoal && (
@@ -166,36 +163,25 @@ export default function Dashboard() {
           </div>
         )}
 
-        {/* COMMAND CENTER: Pixel-Perfect Multi-Column Interactive Grid */}
-        <div className="grid grid-cols-1 xl:grid-cols-4 gap-6">
-          {/* Left Column: GitHub Activity & Skills */}
-          <div className="xl:col-span-1 space-y-6">
+        {/* Three columns on wide screens, two on tablets, one on phones */}
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+          <div className="space-y-6">
             <GitHubActivity />
             <MCPErrorBoundary>
               <SkillGapAnalysis />
             </MCPErrorBoundary>
           </div>
-          
-          {/* Center-Left Column: Interactive Resume Reviewer */}
-          <div className="xl:col-span-1 space-y-6">
-            <MCPErrorBoundary>
-              <InteractiveResumeReviewer />
-            </MCPErrorBoundary>
-          </div>
 
-          {/* Center-Right Column: Learning Roadmap */}
-          <div className="xl:col-span-1 space-y-6">
+          <div className="space-y-6">
             <MCPErrorBoundary>
               <LearningRoadmap />
             </MCPErrorBoundary>
           </div>
 
-          {/* Right Column: AI Insights & Market Intelligence */}
-          <div className="xl:col-span-1 space-y-6">
+          <div className="space-y-6">
             <MCPErrorBoundary>
-              <AutonomousCareerInsights />
+              <ResumeReview />
             </MCPErrorBoundary>
-            <JobMarketInsights />
           </div>
         </div>
       </main>
