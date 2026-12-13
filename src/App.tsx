@@ -20,6 +20,7 @@ import {
   AuthErrorBoundary
 } from './components/ErrorBoundary';
 import { logger } from './utils/logger';
+import { API_HOST } from './config/env';
 
 
 
@@ -131,7 +132,7 @@ function App() {
       const isMcpError = reason.includes('MCP') || 
                         reason.includes('Failed to fetch') ||
                         reason.includes('ERR_INSUFFICIENT_RESOURCES') ||
-                        reason.includes('skillbridge-career-dev.cloudfunctions.net');
+                        reason.includes(API_HOST);
 
       if (isMcpError) {
         // Reset counter if enough time has passed
