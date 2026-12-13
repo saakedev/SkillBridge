@@ -10,7 +10,7 @@ const app = path.resolve(__dirname, '..');
 const mime = { html: 'text/html', js: 'text/javascript', css: 'text/css' };
 const files = new Set([
   'index.html', 'style.css', 'app.js', 'career.js', 'career-data.js',
-  'portfolio.html', 'portfolio-share.js', 'portfolio-share.css', 'theme.js',
+  'portfolio.html', 'portfolio-share.js', 'portfolio-share.css', 'theme.js', 'resume-import.js',
 ]);
 const csp = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://api.github.com; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 const legacy = '/lab/skillbridge/';

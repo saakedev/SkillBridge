@@ -1,0 +1,4 @@
+pdf.js (pdfjs-dist) 6.5.438, legacy build, from the npm registry.
+Files: build output legacy/build/pdf.min.mjs and legacy/build/pdf.worker.min.mjs, unmodified.
+License: Apache License 2.0 (see LICENSE). Source: https://github.com/mozilla/pdf.js
+Used by ../../resume-import.js to read text from PDF résumés in the browser.
