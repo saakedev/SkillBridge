@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../contexts/AuthContext';
+import { apiUrl } from '../config/env';
 
 interface MCPCallOptions {
   includeUserContext?: boolean;
@@ -180,7 +181,7 @@ export function usePersonalizedGitHubAnalysis(username: string) {
     async (username: string, userContext?: any) => {
       // For now, we'll use the existing MCP function
       // In a real implementation, this would be enhanced to consider user context
-      const response = await fetch('https://us-central1-skillbridge-career-dev.cloudfunctions.net/mcpGithubAnalysis', {
+      const response = await fetch(apiUrl('/api/mcp/github-analysis'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -208,7 +209,7 @@ export function usePersonalizedSkillGapAnalysis(username: string, targetRole: st
   
   return usePersonalizedMCP(
     async (username: string, targetRole: string, userContext?: any) => {
-      const response = await fetch('https://us-central1-skillbridge-career-dev.cloudfunctions.net/mcpSkillGapAnalysis', {
+      const response = await fetch(apiUrl('/api/mcp/skill-gap-analysis'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -236,7 +237,7 @@ export function usePersonalizedLearningRoadmap(targetRole: string, currentSkills
   
   return usePersonalizedMCP(
     async (targetRole: string, currentSkills: string[], userContext?: any) => {
-      const response = await fetch('https://us-central1-skillbridge-career-dev.cloudfunctions.net/mcpLearningRoadmap', {
+      const response = await fetch(apiUrl('/api/mcp/learning-roadmap'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -264,7 +265,7 @@ export function usePersonalizedResumeAnalysis(resumeContent?: string) {
   
   return usePersonalizedMCP(
     async (resumeContent: string, userContext?: any) => {
-      const response = await fetch('https://us-central1-skillbridge-career-dev.cloudfunctions.net/mcpResumeAnalysis', {
+      const response = await fetch(apiUrl('/api/mcp/resume-analysis'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

@@ -1,4 +1,5 @@
 import { logUserAction, logError } from '../utils/logger';
+import { API_BASE_URL } from '../config/env';
 
 export interface AnalyticsEvent {
   event: string;
@@ -59,7 +60,7 @@ class AnalyticsService {
 
   constructor() {
     this.sessionId = this.generateSessionId();
-    this.baseUrl = process.env.REACT_APP_API_URL || 'https://skillbridge-career-dev.web.app';
+    this.baseUrl = API_BASE_URL;
   }
 
   private generateSessionId(): string {

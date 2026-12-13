@@ -2,6 +2,7 @@ import React from 'react';
 import { Button } from './ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Alert, AlertDescription } from './ui/alert';
+import { API_BASE_URL } from '../config/env';
 
 interface GitHubConnectionRequiredProps {
   error?: string;
@@ -17,7 +18,6 @@ export const GitHubConnectionRequired: React.FC<GitHubConnectionRequiredProps> =
       onReconnect();
     } else {
       // Redirect to GitHub OAuth
-      const API_BASE_URL = process.env.REACT_APP_API_URL || 'https://skillbridge-career-dev.web.app';
       window.location.href = `${API_BASE_URL}/api/auth/github`;
     }
   };

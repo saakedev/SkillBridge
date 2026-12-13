@@ -7,6 +7,21 @@ const admin = require("firebase-admin");
 admin.initializeApp();
 const db = admin.firestore();
 
+// Deployment configuration. Values come from functions/.env (see
+// functions/.env.example); the fallbacks match the original deployment.
+const splitList = (value) => String(value || '')
+  .split(',')
+  .map((item) => item.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
+
+const FRONTEND_URL = (process.env.FRONTEND_URL || 'https://skillbridge-career-dev.web.app').replace(/\/+$/, '');
+const API_BASE_URL = (process.env.API_BASE_URL || FRONTEND_URL).replace(/\/+$/, '');
+const ALLOWED_ORIGINS = process.env.ALLOWED_ORIGINS
+  ? splitList(process.env.ALLOWED_ORIGINS)
+  : ['https://skillbridge-career-dev.web.app', 'https://skillbridgev1.vercel.app', 'http://localhost:3000'];
+// The OAuth client id is public (it appears in the GitHub authorize URL).
+const GITHUB_CLIENT_ID = process.env.GITHUB_CLIENT_ID || 'Ov23liDhBul8KpUPT8w3';
+
 // Data validation schemas
 const validateUser = (userData) => {
   const required = ['id', 'username', 'email', 'name', 'avatarUrl'];
@@ -384,7 +399,7 @@ const updateProgress = async (userId, roadmapId, completedSteps) => {
 };
 
 const corsHandler = cors({
-  origin: ['https://skillbridge-career-dev.web.app', 'https://skillbridgev1.vercel.app', 'http://localhost:3000'],
+  origin: ALLOWED_ORIGINS,
   credentials: true
 });
 
@@ -646,9 +661,8 @@ exports.mcpResumeAnalysis = onRequest((req, res) => {
 // GitHub OAuth redirect - ESSENTIAL for login
 exports.githubAuth = onRequest((req, res) => {
   corsHandler(req, res, () => {
-    const clientId = process.env.GITHUB_CLIENT_ID || 'Ov23liDhBul8KpUPT8w3';
-    const baseUrl = 'https://skillbridge-career-dev.web.app';
-    const redirectUri = `${baseUrl}/api/auth/github/callback`;
+    const clientId = GITHUB_CLIENT_ID;
+    const redirectUri = `${API_BASE_URL}/api/auth/github/callback`;
     const githubAuthUrl = `https://github.com/login/oauth/authorize?client_id=${clientId}&redirect_uri=${encodeURIComponent(redirectUri)}&scope=user:email read:user`;
     logger.info('🔐 Redirecting to GitHub OAuth:', githubAuthUrl);
     res.redirect(githubAuthUrl);
@@ -659,7 +673,7 @@ exports.githubAuth = onRequest((req, res) => {
 exports.githubCallback = onRequest(async (req, res) => {
   corsHandler(req, res, async () => {
     const { code, error } = req.query;
-    const frontendUrl = 'https://skillbridge-career-dev.web.app';
+    const frontendUrl = FRONTEND_URL;
     
     if (error || !code) {
       logger.error('❌ GitHub OAuth error:', error || 'no_code');
@@ -667,7 +681,7 @@ exports.githubCallback = onRequest(async (req, res) => {
     }
     
     try {
-      const clientId = process.env.GITHUB_CLIENT_ID || 'Ov23liDhBul8KpUPT8w3';
+      const clientId = GITHUB_CLIENT_ID;
       const clientSecret = process.env.GITHUB_CLIENT_SECRET; // set in functions/.env, never in source
       
       // Exchange code for access token

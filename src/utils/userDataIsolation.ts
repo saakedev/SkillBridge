@@ -8,6 +8,7 @@
 
 import { logger, measurePerformance } from './logger';
 import { validator, commonSchemas } from './validation';
+import { API_BASE_URL } from '../config/env';
 
 interface UserSession {
   userId: string;
@@ -80,7 +81,7 @@ class UserDataIsolation {
   private currentSession: UserSession | null = null;
   private dataCache: Map<string, CacheEntry<any>> = new Map();
   private readonly CACHE_TTL = 5 * 60 * 1000; // 5 minutes
-  private readonly API_BASE_URL = process.env.REACT_APP_API_URL || 'https://skillbridge-career-dev.web.app';
+  private readonly API_BASE_URL = API_BASE_URL;
   private readonly GITHUB_API_BASE = 'https://api.github.com';
   private rateLimitInfo: GitHubRateLimit | null = null;
   private requestQueue: Array<() => Promise<any>> = [];

@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { DebugInfo } from '../debug/DebugInfo';
+import { API_BASE_URL } from '../../config/env';
 
 export const AuthCallback: React.FC = () => {
   const [searchParams] = useSearchParams();
@@ -59,7 +60,6 @@ export const AuthCallback: React.FC = () => {
         console.log('✅ CALLBACK: Login completed successfully, checking profile status');
         
         // Check if user has completed onboarding by making a direct API call
-        const API_BASE_URL = process.env.REACT_APP_API_URL || 'https://skillbridge-career-dev.web.app';
         const profileResponse = await fetch(`${API_BASE_URL}/profilesMe`, {
           headers: {
             'Authorization': `Bearer ${token}`,
