@@ -219,20 +219,98 @@
     interview: ['Interview prep', 'Find a real example for each requirement. Then practice telling the story.'],
   };
 
+  // Each view has its own fragment route (#/plan, #/portfolio, #/interview,
+  // #/interview/job, #/interview/packet) so it can be linked, reloaded and
+  // reached with the browser's back and forward buttons. Fragments survive the
+  // legacy saake.dev 307 and need no server rewrites.
+  const routes = { plan: 'career', portfolio: 'showcase', interview: 'interview' };
+  const routePaths = { career: '#/plan', showcase: '#/portfolio', interview: '#/interview' };
+  const interviewPaths = { workbench: '', sources: '/job', packet: '/packet' };
+  const interviewTabs = { '': 'workbench', job: 'sources', packet: 'packet' };
+  let activeWorkspace;
+  let interviewTab = 'workbench';
+
+  function parseRoute(hash) {
+    if (hash === '' || hash === '#' || hash === '#/') return { workspace: 'career' };
+    const match = /^#\/(plan|portfolio|interview)(?:\/(job|packet))?\/?$/.exec(hash);
+    if (!match || (match[2] && match[1] !== 'interview')) return null;
+    return { workspace: routes[match[1]], tab: match[1] === 'interview' ? interviewTabs[match[2] ?? ''] : undefined };
+  }
+
+  function routeFor(workspace) {
+    return routePaths[workspace] + (workspace === 'interview' ? interviewPaths[interviewTab] : '');
+  }
+
+  function showWorkspace(active, focus = false) {
+    activeWorkspace = active;
+    for (const name of Object.keys(views)) {
+      byId(name).hidden = active !== name;
+      document.querySelector('button[data-workspace="' + name + '"]').setAttribute('aria-pressed', String(active === name));
+    }
+    byId('interview-nav').hidden = active !== 'interview';
+    document.body.dataset.workspace = active;
+    byId('workspace-heading').textContent = views[active][0];
+    byId('workspace-description').textContent = views[active][1];
+    byId('workspace-privacy').textContent = active === 'interview' ? 'Local to this tab' : 'Saved on this device';
+    document.title = views[active][0] + ' · SkillBridge';
+    if (active === 'interview') window.SkillBridgeInterview?.showView(interviewTab, focus);
+    else if (focus) byId('workspace-heading').focus();
+  }
+
+  function navigate(workspace, tab) {
+    if (tab) interviewTab = tab;
+    const path = routeFor(workspace);
+    if (location.hash !== path) history.pushState(null, '', path);
+  }
+
+  window.SkillBridgeRouter = {
+    // Called by the interview workspace when its own tabs change.
+    interviewView(tab) {
+      if (!Object.hasOwn(interviewPaths, tab)) return;
+      interviewTab = tab;
+      if (activeWorkspace === 'interview') navigate('interview');
+    },
+    path: routeFor,
+  };
+
+  function followLocation() {
+    const route = parseRoute(location.hash);
+    if (!route) return;
+    const tabChanged = route.tab && route.tab !== interviewTab;
+    if (route.workspace === activeWorkspace && !tabChanged) return;
+    if (route.tab) interviewTab = route.tab;
+    showWorkspace(route.workspace, true);
+  }
+  window.addEventListener('popstate', followLocation);
+  window.addEventListener('hashchange', followLocation);
+
   for (const button of document.querySelectorAll('[data-workspace]')) {
     button.addEventListener('click', () => {
       const active = button.dataset.workspace;
-      for (const name of Object.keys(views)) {
-        byId(name).hidden = active !== name;
-        document.querySelector('button[data-workspace="' + name + '"]').setAttribute('aria-pressed', String(active === name));
-      }
-      byId('interview-nav').hidden = active !== 'interview';
-      document.body.dataset.workspace = active;
-      byId('workspace-heading').textContent = views[active][0];
-      byId('workspace-description').textContent = views[active][1];
-      byId('workspace-privacy').textContent = active === 'interview' ? 'Local to this tab' : 'Saved on this device';
+      navigate(active);
+      showWorkspace(active);
     });
   }
+
+  // In-page links (skip link, "View résumé", "Rehearse") move focus without
+  // replacing the view's route in the address bar.
+  document.addEventListener('click', event => {
+    const anchor = event.target.closest?.('a[href^="#"]');
+    const href = anchor?.getAttribute('href');
+    if (!href || href.startsWith('#/') || event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    let target;
+    try {
+      target = document.getElementById(decodeURIComponent(href.slice(1)));
+    } catch {
+      return;
+    }
+    if (!target) return;
+    event.preventDefault();
+    if (!target.hasAttribute('tabindex')) target.tabIndex = -1;
+    target.scrollIntoView({ block: 'start' });
+    target.focus({ preventScroll: true });
+  });
 
   function planKey(profile = state.profile) {
     const { role, username } = profile;
@@ -675,6 +753,8 @@
     userField.value = state.profile.username;
   }
   fillForm();
-  document.body.dataset.workspace = 'career';
+  const initialRoute = parseRoute(location.hash);
+  if (initialRoute?.tab) interviewTab = initialRoute.tab;
+  showWorkspace(initialRoute?.workspace ?? 'career');
   render();
 })();
