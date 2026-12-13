@@ -3,7 +3,8 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "test": "node --test ./*.cjs"
+    "test": "node --test ./*.cjs",
+    "test:contrast": "node ./contrast.cjs"
   },
   "engines": {
     "node": ">=18"
