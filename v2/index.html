@@ -16,6 +16,7 @@
   <meta property="og:description" content="Plan what to learn, build a portfolio from public GitHub projects and prepare interview answers in your browser.">
   <meta name="twitter:card" content="summary">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20rx='6'%20fill='%23133230'/%3E%3Cpath%20d='M8%2023V9h7v14m3-7h6v7'%20fill='none'%20stroke='%23d9f78d'%20stroke-width='2.5'%20stroke-linejoin='round'/%3E%3C/svg%3E">
+  <script src="./theme.js"></script>
   <script src="./portfolio-share.js"></script>
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./portfolio-share.css">
@@ -32,7 +33,10 @@
           <a href="https://saake.dev/lab/" aria-label="Back to Lab">Lab</a>
           <span class="brand">SkillBridge</span>
         </div>
-        <span class="privacy" id="workspace-privacy">Saved on this device</span>
+        <div class="topline-end">
+          <span class="privacy" id="workspace-privacy">Saved on this device</span>
+          <button type="button" class="theme-toggle" data-theme-toggle aria-label="Colour theme: System. Change theme"><span class="theme-icon" aria-hidden="true"></span><span data-theme-label>System</span></button>
+        </div>
       </div>
       <div class="intro">
         <div>
