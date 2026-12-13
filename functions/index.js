@@ -2,6 +2,15 @@ const { onRequest } = require("firebase-functions/https");
 const cors = require("cors");
 const logger = require("firebase-functions/logger");
 const admin = require("firebase-admin");
+const {
+  AuthError,
+  bearerToken,
+  createOAuthState,
+  readCookie,
+  safeEqual,
+  signSession,
+  verifySession,
+} = require("./lib/session");
 
 // Initialize Firebase Admin SDK
 admin.initializeApp();
@@ -403,612 +412,431 @@ const corsHandler = cors({
   credentials: true
 });
 
-// Helper function to extract user ID from token
-const getUserIdFromToken = (authHeader) => {
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    throw new Error('No authorization token provided');
+// Firebase Hosting forwards only the cookie named __session to functions.
+const OAUTH_STATE_COOKIE = '__session';
+const OAUTH_STATE_MAX_AGE_SECONDS = 10 * 60;
+
+/**
+ * Verify the signed session token on a request and return the user it names.
+ * Rejects forged, expired and revoked tokens, and tokens for deleted users.
+ */
+const authenticate = async (req) => {
+  const payload = verifySession(bearerToken(req.headers.authorization));
+  const user = await getUserById(payload.sub);
+  if (!user) {
+    throw new AuthError('Account not found, please sign in again');
   }
-  
-  const token = authHeader.split('Bearer ')[1];
-  if (!token.startsWith('github_')) {
-    throw new Error('Invalid token format');
+  if (user.sessionsRevokedAt) {
+    const revokedAt = Math.floor(Date.parse(user.sessionsRevokedAt) / 1000);
+    if (Number.isFinite(revokedAt) && payload.iat <= revokedAt) {
+      throw new AuthError('Session ended, please sign in again');
+    }
   }
-  
-  const parts = token.split('_');
-  if (parts.length < 2) {
-    throw new Error('Invalid token structure');
-  }
-  
-  return parts[1]; // User ID is the second part
+  return { userId: payload.sub, login: payload.login, user };
 };
 
+/** HTTP status for an error thrown while handling a request. */
+const statusFor = (error, fallback = 500) => {
+  if (error && typeof error.status === 'number') return error.status;
+  return fallback;
+};
+
+/** Send an error response without leaking internal messages for 5xx errors. */
+const sendError = (res, error, fallback = 500) => {
+  const status = statusFor(error, fallback);
+  const message = status >= 500 && !(error && error.name === 'ConfigError')
+    ? 'Internal server error'
+    : error.message;
+  res.status(status).json({ error: message });
+};
+
+/** Wrap an endpoint so it only runs for an authenticated user. */
+const withAuth = (handler) => onRequest((req, res) => {
+  corsHandler(req, res, async () => {
+    let auth;
+    try {
+      auth = await authenticate(req);
+    } catch (error) {
+      if (statusFor(error) >= 500) logger.error('Authentication failed', error);
+      return sendError(res, error);
+    }
+    try {
+      await handler(req, res, auth);
+    } catch (error) {
+      logger.error('Request failed', error);
+      sendError(res, error);
+    }
+  });
+});
+
 // Profile API endpoints
-exports.profilesMe = onRequest((req, res) => {
-  corsHandler(req, res, async () => {
-    try {
-      const userId = getUserIdFromToken(req.headers.authorization);
-      
-      if (req.method === 'GET') {
-        // GET /api/profiles/me - Get user's profile
-        const profile = await getProfile(userId);
-        if (!profile) {
-          return res.status(404).json({ error: 'Profile not found' });
-        }
-        res.json(profile);
-        
-      } else if (req.method === 'PUT') {
-        // PUT /api/profiles/me - Update profile data
-        const updates = req.body;
-        const updatedProfile = await updateProfile(userId, updates);
-        res.json({ success: true, profile: updatedProfile });
-        
-      } else {
-        res.status(405).json({ error: 'Method not allowed' });
-      }
-    } catch (error) {
-      logger.error('❌ Profile API error:', error);
-      res.status(error.message.includes('authorization') ? 401 : 500).json({ 
-        error: error.message 
-      });
+exports.profilesMe = withAuth(async (req, res, { userId }) => {
+  if (req.method === 'GET') {
+    const profile = await getProfile(userId);
+    if (!profile) {
+      return res.status(404).json({ error: 'Profile not found' });
     }
-  });
+    return res.json(profile);
+  }
+  if (req.method === 'PUT') {
+    try {
+      const updatedProfile = await updateProfile(userId, req.body || {});
+      return res.json({ success: true, profile: updatedProfile });
+    } catch (error) {
+      const status = error.message.includes('not found') ? 404 : 400;
+      return res.status(status).json({ error: error.message });
+    }
+  }
+  return res.status(405).json({ error: 'Method not allowed' });
 });
 
-exports.profilesCreate = onRequest((req, res) => {
-  corsHandler(req, res, async () => {
-    if (req.method !== 'POST') {
-      return res.status(405).json({ error: 'Method not allowed' });
-    }
-    
-    try {
-      const userId = getUserIdFromToken(req.headers.authorization);
-      
-      // Check if profile already exists
-      const existingProfile = await getProfile(userId);
-      if (existingProfile) {
-        return res.status(409).json({ error: 'Profile already exists' });
-      }
-      
-      // Create new profile
-      const profileData = req.body;
-      const newProfile = await createProfile(userId, profileData);
-      
-      res.status(201).json({ success: true, profile: newProfile });
-    } catch (error) {
-      logger.error('❌ Profile creation error:', error);
-      res.status(error.message.includes('authorization') ? 401 : 500).json({ 
-        error: error.message 
-      });
-    }
-  });
+exports.profilesCreate = withAuth(async (req, res, { userId }) => {
+  if (req.method !== 'POST') {
+    return res.status(405).json({ error: 'Method not allowed' });
+  }
+  const existingProfile = await getProfile(userId);
+  if (existingProfile) {
+    return res.status(409).json({ error: 'Profile already exists' });
+  }
+  try {
+    const newProfile = await createProfile(userId, req.body || {});
+    return res.status(201).json({ success: true, profile: newProfile });
+  } catch (error) {
+    return res.status(400).json({ error: error.message });
+  }
 });
 
-exports.profilesProgress = onRequest((req, res) => {
-  corsHandler(req, res, async () => {
-    if (req.method !== 'PUT') {
-      return res.status(405).json({ error: 'Method not allowed' });
-    }
-    
-    try {
-      const userId = getUserIdFromToken(req.headers.authorization);
-      const { roadmapId, completedSteps } = req.body;
-      
-      if (!roadmapId || !Array.isArray(completedSteps)) {
-        return res.status(400).json({ 
-          error: 'roadmapId and completedSteps array are required',
-          details: {
-            roadmapId: roadmapId ? 'valid' : 'missing',
-            completedSteps: Array.isArray(completedSteps) ? 'valid' : 'invalid or missing'
-          }
-        });
+exports.profilesProgress = withAuth(async (req, res, { userId }) => {
+  if (req.method !== 'PUT') {
+    return res.status(405).json({ error: 'Method not allowed' });
+  }
+  const { roadmapId, completedSteps } = req.body || {};
+  if (!roadmapId || !Array.isArray(completedSteps)) {
+    return res.status(400).json({
+      error: 'roadmapId and completedSteps array are required',
+      details: {
+        roadmapId: roadmapId ? 'valid' : 'missing',
+        completedSteps: Array.isArray(completedSteps) ? 'valid' : 'invalid or missing'
       }
-      
-      const progressUpdate = await updateProgress(userId, roadmapId, completedSteps);
-      res.json({ success: true, progress: progressUpdate });
-    } catch (error) {
-      logger.error('❌ Progress update error:', error);
-      
-      let statusCode = 500;
-      if (error.message.includes('authorization')) {
-        statusCode = 401;
-      } else if (error.message.includes('not found') || error.message.includes('Profile not found')) {
-        statusCode = 404;
-      } else if (error.message.includes('must be') || error.message.includes('cannot have')) {
-        statusCode = 400;
-      }
-      
-      res.status(statusCode).json({ 
-        error: error.message,
-        type: 'validation_error'
-      });
-    }
-  });
+    });
+  }
+  try {
+    const progressUpdate = await updateProgress(userId, roadmapId, completedSteps);
+    return res.json({ success: true, progress: progressUpdate });
+  } catch (error) {
+    const status = error.message.includes('not found') ? 404 : 400;
+    return res.status(status).json({ error: error.message, type: 'validation_error' });
+  }
 });
 
 // MCP GitHub Analysis endpoint - CRITICAL: Prevents infinite loop
-exports.mcpGithubAnalysis = onRequest((req, res) => {
-  corsHandler(req, res, () => {
-    res.json({
-      success: true,
-      data: {
-        repositories: [],
-        analysis: { totalRepos: 0, languages: [], skillsDetected: [], recommendations: [] }
-      }
-    });
+exports.mcpGithubAnalysis = withAuth((req, res) => {
+  res.json({
+    success: true,
+    data: {
+      repositories: [],
+      analysis: { totalRepos: 0, languages: [], skillsDetected: [], recommendations: [] }
+    }
   });
 });
 
 // MCP Skills Analysis endpoint - CRITICAL: Prevents infinite loop
-exports.mcpSkillsAnalysis = onRequest((req, res) => {
-  corsHandler(req, res, () => {
-    res.json({
-      success: true,
-      data: { skillGaps: [], recommendations: [], learningPath: [] }
-    });
+exports.mcpSkillsAnalysis = withAuth((req, res) => {
+  res.json({
+    success: true,
+    data: { skillGaps: [], recommendations: [], learningPath: [] }
   });
 });
 
 // MCP Skill Gap Analysis endpoint
-exports.mcpSkillGapAnalysis = onRequest((req, res) => {
-  corsHandler(req, res, () => {
-    const { username, targetRole, userContext } = req.body || {};
-    res.json({
-      success: true,
-      data: {
-        skillGaps: [
-          { skill: 'React', currentLevel: 'Intermediate', requiredLevel: 'Advanced', priority: 'High' },
-          { skill: 'TypeScript', currentLevel: 'Beginner', requiredLevel: 'Intermediate', priority: 'Medium' }
-        ],
-        recommendations: [
-          'Focus on advanced React patterns like custom hooks and context optimization',
-          'Practice TypeScript with complex type definitions and generics'
-        ],
-        learningPath: [
-          { step: 1, topic: 'Advanced React Patterns', estimatedHours: 20 },
-          { step: 2, topic: 'TypeScript Deep Dive', estimatedHours: 15 }
-        ],
-        targetRole: targetRole || 'Full Stack Developer',
-        analysisDate: new Date().toISOString()
-      }
-    });
+exports.mcpSkillGapAnalysis = withAuth((req, res) => {
+  const { username, targetRole, userContext } = req.body || {};
+  res.json({
+    success: true,
+    data: {
+      skillGaps: [
+        { skill: 'React', currentLevel: 'Intermediate', requiredLevel: 'Advanced', priority: 'High' },
+        { skill: 'TypeScript', currentLevel: 'Beginner', requiredLevel: 'Intermediate', priority: 'Medium' }
+      ],
+      recommendations: [
+        'Focus on advanced React patterns like custom hooks and context optimization',
+        'Practice TypeScript with complex type definitions and generics'
+      ],
+      learningPath: [
+        { step: 1, topic: 'Advanced React Patterns', estimatedHours: 20 },
+        { step: 2, topic: 'TypeScript Deep Dive', estimatedHours: 15 }
+      ],
+      targetRole: targetRole || 'Full Stack Developer',
+      analysisDate: new Date().toISOString()
+    }
   });
 });
 
 // MCP Learning Roadmap endpoint
-exports.mcpLearningRoadmap = onRequest((req, res) => {
-  corsHandler(req, res, () => {
-    const { targetRole, currentSkills, userContext } = req.body || {};
-    res.json({
-      success: true,
-      data: {
-        roadmap: {
-          title: `${targetRole || 'Full Stack Developer'} Learning Path`,
-          phases: [
-            {
-              phase: 1,
-              title: 'Foundation',
-              duration: '2-3 months',
-              skills: ['HTML/CSS', 'JavaScript Fundamentals', 'Git/GitHub'],
-              completed: true
-            },
-            {
-              phase: 2,
-              title: 'Frontend Development',
-              duration: '3-4 months',
-              skills: ['React', 'TypeScript', 'State Management'],
-              completed: false
-            },
-            {
-              phase: 3,
-              title: 'Backend Development',
-              duration: '3-4 months',
-              skills: ['Node.js', 'Express', 'Database Design'],
-              completed: false
-            }
-          ],
-          resources: [
-            { title: 'React Documentation', url: 'https://react.dev', type: 'documentation' },
-            { title: 'TypeScript Handbook', url: 'https://typescriptlang.org', type: 'documentation' }
-          ],
-          estimatedCompletion: '8-11 months'
-        }
+exports.mcpLearningRoadmap = withAuth((req, res) => {
+  const { targetRole, currentSkills, userContext } = req.body || {};
+  res.json({
+    success: true,
+    data: {
+      roadmap: {
+        title: `${targetRole || 'Full Stack Developer'} Learning Path`,
+        phases: [
+          {
+            phase: 1,
+            title: 'Foundation',
+            duration: '2-3 months',
+            skills: ['HTML/CSS', 'JavaScript Fundamentals', 'Git/GitHub'],
+            completed: true
+          },
+          {
+            phase: 2,
+            title: 'Frontend Development',
+            duration: '3-4 months',
+            skills: ['React', 'TypeScript', 'State Management'],
+            completed: false
+          },
+          {
+            phase: 3,
+            title: 'Backend Development',
+            duration: '3-4 months',
+            skills: ['Node.js', 'Express', 'Database Design'],
+            completed: false
+          }
+        ],
+        resources: [
+          { title: 'React Documentation', url: 'https://react.dev', type: 'documentation' },
+          { title: 'TypeScript Handbook', url: 'https://typescriptlang.org', type: 'documentation' }
+        ],
+        estimatedCompletion: '8-11 months'
       }
-    });
+    }
   });
 });
 
 // MCP Resume Analysis endpoint
-exports.mcpResumeAnalysis = onRequest((req, res) => {
-  corsHandler(req, res, () => {
-    const { resumeContent, userContext } = req.body || {};
-    res.json({
-      success: true,
-      data: {
-        analysis: {
-          overallScore: 75,
-          strengths: [
-            'Strong technical skills section',
-            'Relevant work experience',
-            'Clear project descriptions'
-          ],
-          improvements: [
-            'Add more quantifiable achievements',
-            'Include keywords for ATS optimization',
-            'Improve formatting consistency'
-          ],
-          sections: {
-            summary: { score: 70, feedback: 'Good but could be more targeted' },
-            experience: { score: 80, feedback: 'Strong experience section' },
-            skills: { score: 75, feedback: 'Comprehensive but needs organization' },
-            education: { score: 85, feedback: 'Well presented' }
-          },
-          atsCompatibility: 68,
-          keywords: {
-            present: ['JavaScript', 'React', 'Node.js'],
-            missing: ['TypeScript', 'AWS', 'Docker']
-          }
+exports.mcpResumeAnalysis = withAuth((req, res) => {
+  const { resumeContent, userContext } = req.body || {};
+  res.json({
+    success: true,
+    data: {
+      analysis: {
+        overallScore: 75,
+        strengths: [
+          'Strong technical skills section',
+          'Relevant work experience',
+          'Clear project descriptions'
+        ],
+        improvements: [
+          'Add more quantifiable achievements',
+          'Include keywords for ATS optimization',
+          'Improve formatting consistency'
+        ],
+        sections: {
+          summary: { score: 70, feedback: 'Good but could be more targeted' },
+          experience: { score: 80, feedback: 'Strong experience section' },
+          skills: { score: 75, feedback: 'Comprehensive but needs organization' },
+          education: { score: 85, feedback: 'Well presented' }
         },
-        suggestions: [
-          'Add TypeScript to your skills section',
-          'Include cloud platform experience',
-          'Quantify your project impacts with metrics'
-        ]
-      }
-    });
+        atsCompatibility: 68,
+        keywords: {
+          present: ['JavaScript', 'React', 'Node.js'],
+          missing: ['TypeScript', 'AWS', 'Docker']
+        }
+      },
+      suggestions: [
+        'Add TypeScript to your skills section',
+        'Include cloud platform experience',
+        'Quantify your project impacts with metrics'
+      ]
+    }
   });
 });
 
-// GitHub OAuth redirect - ESSENTIAL for login
+// GitHub OAuth redirect. Sets a short-lived state cookie so the callback can
+// reject responses it did not ask for (login CSRF).
 exports.githubAuth = onRequest((req, res) => {
   corsHandler(req, res, () => {
-    const clientId = GITHUB_CLIENT_ID;
+    const state = createOAuthState();
     const redirectUri = `${API_BASE_URL}/api/auth/github/callback`;
-    const githubAuthUrl = `https://github.com/login/oauth/authorize?client_id=${clientId}&redirect_uri=${encodeURIComponent(redirectUri)}&scope=user:email read:user`;
-    logger.info('🔐 Redirecting to GitHub OAuth:', githubAuthUrl);
-    res.redirect(githubAuthUrl);
+    const params = new URLSearchParams({
+      client_id: GITHUB_CLIENT_ID,
+      redirect_uri: redirectUri,
+      scope: 'read:user user:email',
+      state,
+      allow_signup: 'true',
+    });
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Set-Cookie', `${OAUTH_STATE_COOKIE}=${state}; Max-Age=${OAUTH_STATE_MAX_AGE_SECONDS}; Path=/api/auth/github; HttpOnly; Secure; SameSite=Lax`);
+    res.redirect(`https://github.com/login/oauth/authorize?${params.toString()}`);
   });
 });
 
-// GitHub OAuth callback - REAL GitHub integration
-exports.githubCallback = onRequest(async (req, res) => {
+// GitHub OAuth callback. Checks `state`, exchanges the code, stores the
+// GitHub profile, discards the GitHub access token and hands the browser a
+// signed session token in the URL fragment (never sent to servers or logs).
+exports.githubCallback = onRequest((req, res) => {
   corsHandler(req, res, async () => {
-    const { code, error } = req.query;
+    const { code, error, state } = req.query;
     const frontendUrl = FRONTEND_URL;
-    
+    const fail = (reason) => res.redirect(`${frontendUrl}/auth/callback?error=${encodeURIComponent(reason)}`);
+
+    res.setHeader('Cache-Control', 'no-store');
+    // The state cookie is single use.
+    res.setHeader('Set-Cookie', `${OAUTH_STATE_COOKIE}=; Max-Age=0; Path=/api/auth/github; HttpOnly; Secure; SameSite=Lax`);
+
     if (error || !code) {
-      logger.error('❌ GitHub OAuth error:', error || 'no_code');
-      return res.redirect(`${frontendUrl}/auth/callback?error=${error || 'no_code'}`);
+      logger.warn('GitHub OAuth returned no code', { error: error || 'no_code' });
+      return fail(error === 'access_denied' ? 'access_denied' : 'authentication_failed');
     }
-    
+
+    const expectedState = readCookie(req.headers.cookie, OAUTH_STATE_COOKIE);
+    if (!expectedState || typeof state !== 'string' || !safeEqual(expectedState, state)) {
+      logger.warn('GitHub OAuth state mismatch');
+      return fail('state_mismatch');
+    }
+
     try {
-      const clientId = GITHUB_CLIENT_ID;
       const clientSecret = process.env.GITHUB_CLIENT_SECRET; // set in functions/.env, never in source
-      
-      // Exchange code for access token
+      if (!clientSecret) {
+        logger.error('GITHUB_CLIENT_SECRET is not configured');
+        return fail('server_error');
+      }
+
       const tokenResponse = await fetch('https://github.com/login/oauth/access_token', {
         method: 'POST',
         headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          client_id: clientId, 
-          client_secret: clientSecret, 
-          code: code 
+        body: JSON.stringify({
+          client_id: GITHUB_CLIENT_ID,
+          client_secret: clientSecret,
+          code: String(code),
+          redirect_uri: `${API_BASE_URL}/api/auth/github/callback`,
         })
       });
-      
+
       const tokenData = await tokenResponse.json();
-      if (tokenData.error) {
-        logger.error('❌ GitHub token exchange error:', tokenData.error);
-        return res.redirect(`${frontendUrl}/auth/callback?error=token_exchange_failed`);
+      if (tokenData.error || !tokenData.access_token) {
+        logger.error('GitHub token exchange failed', { error: tokenData.error });
+        return fail('authentication_failed');
       }
-      
-      // Fetch user data from GitHub
+
       const userResponse = await fetch('https://api.github.com/user', {
-        headers: { 
-          'Authorization': `Bearer ${tokenData.access_token}`, 
-          'Accept': 'application/vnd.github.v3+json' 
+        headers: {
+          'Authorization': `Bearer ${tokenData.access_token}`,
+          'Accept': 'application/vnd.github+json',
+          'User-Agent': 'SkillBridge'
         }
       });
-      
       const userData = await userResponse.json();
-      if (!userData.id) {
-        logger.error('❌ Failed to get user data from GitHub');
-        return res.redirect(`${frontendUrl}/auth/callback?error=user_data_failed`);
+      if (!userResponse.ok || !userData.id) {
+        logger.error('Failed to read the GitHub user', { status: userResponse.status });
+        return fail('authentication_failed');
       }
-      
-      // Create/update user in Firestore
+
       try {
         await createOrUpdateUser(userData);
       } catch (dbError) {
-        logger.error('❌ Failed to create/update user in database:', dbError);
-        return res.redirect(`${frontendUrl}/auth/callback?error=database_error`);
+        logger.error('Failed to store the user', dbError);
+        return fail('server_error');
       }
-      
-      // Create secure 4-part tokens: prefix_userId_timestamp_githubTokenBase64
-      const timestamp = Date.now();
-      const githubTokenBase64 = Buffer.from(tokenData.access_token).toString('base64');
-      
-      // Create secure 4-part access token: github_userId_timestamp_githubTokenBase64
-      const accessToken = `github_${userData.id}_${timestamp}_${githubTokenBase64}`;
-      const refreshToken = `refresh_${userData.id}_${timestamp}`;
-      
-      // Store the GitHub access token securely in Firestore for later use
-      await db.collection('user_tokens').doc(userData.id.toString()).set({
-        githubAccessToken: tokenData.access_token,
-        createdAt: new Date().toISOString(),
-        expiresAt: new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString() // 8 hours
-      });
-      
-      logger.info('✅ GitHub OAuth successful for user:', userData.login);
-      
-      // Redirect with secure tokens (no sensitive data in URL)
-      res.redirect(`${frontendUrl}/auth/callback?token=${accessToken}&refresh=${refreshToken}`);
-      
-    } catch (error) {
-      logger.error('❌ GitHub OAuth callback error:', error);
-      res.redirect(`${frontendUrl}/auth/callback?error=server_error`);
-    }
-  });
-});
 
-// User authentication endpoint - REAL GitHub data
-exports.userAuth = onRequest(async (req, res) => {
-  corsHandler(req, res, async () => {
-    const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return res.status(401).json({ error: 'No authorization token provided' });
-    }
-    
-    const token = authHeader.split('Bearer ')[1];
-    if (!token.startsWith('github_')) {
-      return res.status(401).json({ error: 'Invalid token format' });
-    }
+      // Older versions stored the GitHub access token; remove any copy.
+      await db.collection('user_tokens').doc(String(userData.id)).delete().catch(() => {});
 
-    try {
-      // Extract GitHub access token from our custom token
-      const parts = token.split('_');
-      const userId = parts[1];
-      const timestamp = parts[2];
-      
-      // Get the actual GitHub access token (stored during OAuth)
-      // For now, we'll use the GitHub API with the user's token
-      const githubToken = req.headers['x-github-token']; // Frontend should send this
-      
-      if (githubToken) {
-        // Fetch real user data from GitHub
-        const userResponse = await fetch('https://api.github.com/user', {
-          headers: {
-            'Authorization': `Bearer ${githubToken}`,
-            'Accept': 'application/vnd.github.v3+json'
-          }
-        });
-        
-        if (userResponse.ok) {
-          const githubUser = await userResponse.json();
-          
-          // Return real GitHub user data
-          res.json({
-            id: githubUser.id.toString(),
-            username: githubUser.login,
-            email: githubUser.email || `${githubUser.login}@github.local`,
-            name: githubUser.name || githubUser.login,
-            avatarUrl: githubUser.avatar_url,
-            bio: githubUser.bio,
-            location: githubUser.location,
-            company: githubUser.company,
-            blog: githubUser.blog,
-            publicRepos: githubUser.public_repos,
-            followers: githubUser.followers,
-            following: githubUser.following,
-            profile: null, // Will be set during onboarding
-            skills: [],
-            createdAt: githubUser.created_at,
-            githubCreatedAt: githubUser.created_at,
-            githubUpdatedAt: githubUser.updated_at
-          });
-          return;
-        }
-      }
-      
-      // Return error if no GitHub token - users must have real GitHub data
-      res.status(400).json({ 
-        error: 'GitHub token required',
-        message: 'Please reconnect your GitHub account to access your profile data'
-      });
-      
-    } catch (error) {
-      logger.error('Error fetching user data:', error);
-      res.status(500).json({ error: 'Failed to fetch user data' });
-    }
-  });
-});
-
-// Profiles endpoint - ESSENTIAL for profile setup
-exports.profiles = onRequest((req, res) => {
-  corsHandler(req, res, () => {
-    const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return res.status(401).json({ error: 'No authorization token provided' });
-    }
-    const token = authHeader.split('Bearer ')[1];
-    if (!token.startsWith('github_')) {
-      return res.status(401).json({ error: 'Invalid token format' });
-    }
-    if (req.method === 'PATCH') {
-      const { currentRole, targetRole, experienceLevel, skills } = req.body;
-      logger.info('Profile update for user:', req.body);
-      res.json({
-        success: true, message: 'Profile updated successfully',
-        profile: { 
-          currentRole: currentRole || null, 
-          targetRole: targetRole || null, 
-          experienceLevel: experienceLevel || null, 
-          skills: skills || [],
-          completedOnboarding: true
-        }
-      });
-    } else if (req.method === 'GET') {
-      // Return empty profile - user needs to complete onboarding
-      res.json({ 
-        currentRole: null, 
-        targetRole: null, 
-        experienceLevel: null, 
-        skills: [],
-        completedOnboarding: false
-      });
-    } else {
-      res.status(405).json({ error: 'Method not allowed' });
+      const sessionToken = signSession({ userId: userData.id, login: userData.login });
+      logger.info('GitHub sign-in succeeded', { userId: String(userData.id) });
+      return res.redirect(`${frontendUrl}/auth/callback#token=${encodeURIComponent(sessionToken)}`);
+    } catch (err) {
+      logger.error('GitHub OAuth callback error', err);
+      return fail('server_error');
     }
   });
 });
 
 // Data export endpoint
-exports.exportUserData = onRequest((req, res) => {
-  corsHandler(req, res, async () => {
-    if (req.method !== 'GET') {
-      return res.status(405).json({ error: 'Method not allowed' });
+exports.exportUserData = withAuth(async (req, res, { userId, user }) => {
+  if (req.method !== 'GET') {
+    return res.status(405).json({ error: 'Method not allowed' });
+  }
+  const profile = await getProfile(userId);
+  const exportData = {
+    exportInfo: {
+      exportDate: new Date().toISOString(),
+      exportVersion: '1.1',
+      userId: userId
+    },
+    userData: {
+      ...user,
+      id: undefined,
+      githubId: undefined
+    },
+    profileData: profile ? { ...profile, userId: undefined } : null,
+    metadata: {
+      totalDataPoints: Object.keys(user).length + (profile ? Object.keys(profile).length : 0),
+      dataCategories: ['user_info', 'profile_settings', 'learning_progress']
     }
-    
-    try {
-      const userId = getUserIdFromToken(req.headers.authorization);
-      
-      // Get user data
-      const user = await getUserById(userId);
-      if (!user) {
-        return res.status(404).json({ error: 'User not found' });
-      }
-      
-      // Get profile data
-      const profile = await getProfile(userId);
-      
-      // Prepare export data
-      const exportData = {
-        exportInfo: {
-          exportDate: new Date().toISOString(),
-          exportVersion: '1.0',
-          userId: userId
-        },
-        userData: {
-          ...user,
-          // Remove sensitive internal fields
-          id: undefined,
-          githubId: undefined
-        },
-        profileData: profile ? {
-          ...profile,
-          // Remove sensitive internal fields
-          userId: undefined
-        } : null,
-        metadata: {
-          totalDataPoints: Object.keys(user).length + (profile ? Object.keys(profile).length : 0),
-          dataCategories: ['user_info', 'profile_settings', 'learning_progress']
-        }
-      };
-      
-      logger.info('✅ Data export generated for user:', userId);
-      
-      // Set headers for file download
-      res.setHeader('Content-Type', 'application/json');
-      res.setHeader('Content-Disposition', `attachment; filename="skillbridge-data-${userId}-${Date.now()}.json"`);
-      res.json(exportData);
-    } catch (error) {
-      logger.error('❌ Data export error:', error);
-      res.status(error.message.includes('authorization') ? 401 : 500).json({ 
-        error: error.message 
-      });
-    }
-  });
+  };
+  logger.info('Data export generated', { userId });
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Content-Disposition', `attachment; filename="skillbridge-data-${userId}-${Date.now()}.json"`);
+  return res.json(exportData);
 });
 
 // Account deletion endpoint
-exports.deleteAccount = onRequest((req, res) => {
-  corsHandler(req, res, async () => {
-    if (req.method !== 'DELETE') {
-      return res.status(405).json({ error: 'Method not allowed' });
-    }
-    
-    try {
-      const userId = getUserIdFromToken(req.headers.authorization);
-      const { confirmDeletion } = req.body;
-      
-      // Require explicit confirmation
-      if (confirmDeletion !== 'DELETE_MY_ACCOUNT') {
-        return res.status(400).json({ 
-          error: 'Account deletion requires explicit confirmation',
-          requiredConfirmation: 'DELETE_MY_ACCOUNT'
-        });
-      }
-      
-      // Check if user exists
-      const user = await getUserById(userId);
-      if (!user) {
-        return res.status(404).json({ error: 'User not found' });
-      }
-      
-      // Create deletion log entry before deletion
-      const deletionLog = {
-        userId: userId,
-        username: user.username,
-        deletionDate: new Date().toISOString(),
-        deletionReason: 'user_requested',
-        dataRetentionPeriod: '30_days' // Keep log for 30 days for audit purposes
-      };
-      
-      await db.collection('deletion_logs').doc(userId).set(deletionLog);
-      
-      // Delete user profile first
-      const profileRef = db.collection('profiles').doc(userId);
-      const profileDoc = await profileRef.get();
-      if (profileDoc.exists) {
-        await profileRef.delete();
-        logger.info('✅ Profile deleted for user:', userId);
-      }
-      
-      // Delete user data
-      const userRef = db.collection('users').doc(userId);
-      await userRef.delete();
-      
-      logger.info('✅ Account deleted successfully for user:', userId);
-      
-      res.json({ 
-        success: true, 
-        message: 'Account deleted successfully',
-        deletionDate: new Date().toISOString(),
-        note: 'All personal data has been permanently removed from our systems'
-      });
-    } catch (error) {
-      logger.error('❌ Account deletion error:', error);
-      res.status(error.message.includes('authorization') ? 401 : 500).json({ 
-        error: error.message 
-      });
-    }
+exports.deleteAccount = withAuth(async (req, res, { userId, user }) => {
+  if (req.method !== 'DELETE') {
+    return res.status(405).json({ error: 'Method not allowed' });
+  }
+  const { confirmDeletion } = req.body || {};
+  if (confirmDeletion !== 'DELETE_MY_ACCOUNT') {
+    return res.status(400).json({
+      error: 'Account deletion requires explicit confirmation',
+      requiredConfirmation: 'DELETE_MY_ACCOUNT'
+    });
+  }
+
+  await db.collection('deletion_logs').doc(userId).set({
+    userId,
+    username: user.username,
+    deletionDate: new Date().toISOString(),
+    deletionReason: 'user_requested',
+    dataRetentionPeriod: '30_days'
+  });
+
+  const batch = db.batch();
+  batch.delete(db.collection('profiles').doc(userId));
+  batch.delete(db.collection('user_tokens').doc(userId));
+  batch.delete(db.collection('users').doc(userId));
+  await batch.commit();
+
+  logger.info('Account deleted', { userId });
+  return res.json({
+    success: true,
+    message: 'Account deleted successfully',
+    deletionDate: new Date().toISOString(),
+    note: 'Your profile and account data have been removed'
   });
 });
 
-// Logout endpoint
+// Logout endpoint. Revokes every session token issued before now.
 exports.logout = onRequest((req, res) => {
   corsHandler(req, res, async () => {
     if (req.method !== 'POST') {
       return res.status(405).json({ error: 'Method not allowed' });
     }
-    
     try {
-      // Get user ID from token for logging purposes
-      const userId = getUserIdFromToken(req.headers.authorization);
-      
-      // Update user's last logout time
-      const userRef = db.collection('users').doc(userId);
-      await userRef.update({
-        lastLogoutAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString()
+      const { userId } = await authenticate(req);
+      const now = new Date().toISOString();
+      await db.collection('users').doc(userId).update({
+        sessionsRevokedAt: now,
+        lastLogoutAt: now,
+        updatedAt: now
       });
-      
-      logger.info('✅ User logged out successfully:', userId);
-      res.json({ success: true, message: 'Logged out successfully' });
+      logger.info('User logged out', { userId });
     } catch (error) {
-      // Even if there's an error, we should still allow logout
-      logger.warn('⚠️ Logout with error (still successful):', error.message);
-      res.json({ success: true, message: 'Logged out successfully' });
+      // An invalid or expired token is already logged out.
+      logger.warn('Logout without a valid session', { reason: error.message });
     }
+    return res.json({ success: true, message: 'Logged out successfully' });
   });
 });
 
@@ -1048,37 +876,13 @@ exports.health = onRequest((req, res) => {
   });
 });
 
-// API info and auth/me endpoint
-exports.api = onRequest((req, res) => {
-  corsHandler(req, res, async () => {
-    // Handle auth/me requests - this is the main user data endpoint
-    try {
-      const userId = getUserIdFromToken(req.headers.authorization);
-      
-      // Get user data from Firestore
-      const user = await getUserById(userId);
-      if (!user) {
-        return res.status(404).json({ error: 'User not found' });
-      }
-      
-      // Get profile data from Firestore
-      const profile = await getProfile(userId);
-      
-      // Return combined user and profile data
-      return res.json({
-        ...user,
-        profile: profile,
-        hasCompletedOnboarding: profile ? profile.completedOnboarding : false
-      });
-    } catch (error) {
-      logger.error('❌ API error:', error);
-      if (error.message.includes('authorization')) {
-        return res.status(401).json({ error: error.message });
-      }
-      return res.status(500).json({ 
-        error: 'Failed to fetch user data',
-        message: 'Please try again or reconnect your GitHub account'
-      });
-    }
+// Current user endpoint (/api): the signed-in user's account and profile.
+exports.api = withAuth(async (req, res, { userId, user }) => {
+  const profile = await getProfile(userId);
+  const { sessionsRevokedAt, ...publicUser } = user;
+  return res.json({
+    ...publicUser,
+    profile: profile,
+    hasCompletedOnboarding: profile ? profile.completedOnboarding : false
   });
 });

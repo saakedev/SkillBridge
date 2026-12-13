@@ -455,6 +455,13 @@ dialog::backdrop { background: var(--backdrop); }
   .career-fields, .has-plan .career-fields { grid-template-columns: minmax(0, 1fr); }
 }
 
+.site-footer { padding-block: 1.4rem 2rem; border-block-start: 1px solid var(--rule); color: var(--muted); font-size: var(--step--1); }
+.site-footer .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .3rem 1.5rem; }
+.site-footer nav { display: flex; flex-wrap: wrap; gap: 0 1.2rem; }
+.site-footer a { display: inline-flex; align-items: center; min-block-size: 44px; color: var(--muted); }
+.site-footer a:hover { color: var(--ink); }
+.brand-mark { font-family: var(--serif); font-size: 1rem; font-weight: 600; color: var(--ink); }
+
 @media print {
   @page { margin: 16mm; }
   :root, :root[data-theme="dark"] {
@@ -462,7 +469,7 @@ dialog::backdrop { background: var(--backdrop); }
     --paper: white; --ink: #121212; --muted: #3c4a44; --rule: #888; --accent-ink: #245943; --quote-rule: #666;
   }
   body { background: white; color: #121212; font-size: 11pt; }
-  .theme-toggle, .masthead, .skip-link, #workbench, #sources, .packet-actions, #download-error, #career, #showcase, dialog { display: none !important; }
+  .site-footer, .theme-toggle, .masthead, .skip-link, #workbench, #sources, .packet-actions, #download-error, #career, #showcase, dialog { display: none !important; }
   .wrap { width: 100%; margin: 0; padding: 0; }
   #packet, #packet[hidden] { display: block !important; max-width: none; border: 0; padding: 0; margin: 0; color: #121212; background: white; }
   .packet-item { border-color: #888; }
