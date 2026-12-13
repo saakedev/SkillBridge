@@ -239,6 +239,7 @@ h1 { font-size: var(--step-4); line-height: 1.1; }
 h3 { font-size: 1.12rem; font-weight: 680; letter-spacing: -.01em; line-height: 1.25; }
 .help { margin-block: .32rem .65rem; color: var(--muted); font-size: var(--step--1); }
 .evidence-note { margin-block: .55rem .76rem; color: var(--warn); font-size: .86rem; overflow-wrap: anywhere; }
+.draft-warning { margin-block: 0 .8rem; padding: .55rem .8rem; border: 1px solid var(--warn-rule); border-radius: 6px; }
 #candidates { display: grid; gap: .59rem; }
 .candidate { min-width: 0; background: var(--sunk); border: 1px solid var(--rule); padding: .7rem .79rem .62rem; border-radius: 4px; }
 .candidate.attached { background: var(--attached); border-color: var(--attached-rule); }

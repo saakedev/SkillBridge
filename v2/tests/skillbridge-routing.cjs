@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { suite } = require('./lib/harness.js');
+const { suite, until } = require('./lib/harness.js');
 
 const { scenario } = suite();
 const heading = page => page.locator('#workspace-heading');
@@ -25,14 +25,14 @@ scenario('each workspace view has its own URL and back/forward move between them
   assert.equal(await hash(page), '#/interview/packet');
 
   await page.goBack();
-  await page.waitForFunction(() => location.hash === '#/interview/job');
+  await until(page, () => location.hash === '#/interview/job');
   await page.locator('#sources').waitFor();
   assert.equal(await page.locator('#packet').isVisible(), false);
   await page.goBack();
-  await page.waitForFunction(() => location.hash === '#/interview');
+  await until(page, () => location.hash === '#/interview');
   await page.locator('#sources').waitFor({ state: 'hidden' });
   await page.goBack();
-  await page.waitForFunction(() => location.hash === '#/portfolio');
+  await until(page, () => location.hash === '#/portfolio');
   await page.locator('#showcase').waitFor();
   assert.equal(await heading(page).innerText(), 'Portfolio & résumé');
   assert.equal(await workspace(page, 'Portfolio & résumé').getAttribute('aria-pressed'), 'true');
@@ -77,4 +77,4 @@ scenario('unknown routes fall back to the career plan and in-page links keep the
   await page.getByRole('link', { name: 'Skip to workspace' }).press('Enter');
   assert.equal(await page.locator('#main').evaluate(node => document.activeElement === node), true);
   assert.equal(await hash(page), '#/plan');
-});
+}, { viewport: { width: 390, height: 844 } }); // the Rehearse jump link only shows on narrow screens
