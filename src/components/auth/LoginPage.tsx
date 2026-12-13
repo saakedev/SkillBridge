@@ -6,7 +6,9 @@ import { API_BASE_URL } from '../../config/env';
 
 export const LoginPage: React.FC = () => {
   const handleGitHubLogin = () => {
-    window.location.href = `${API_BASE_URL}/api/auth/github`;
+    // Tell the API where to send us back after GitHub (it only honours allowed origins).
+    const returnTo = encodeURIComponent(window.location.origin);
+    window.location.href = `${API_BASE_URL}/api/auth/github?return_to=${returnTo}`;
   };
 
   return (
