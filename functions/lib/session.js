@@ -135,14 +135,52 @@ const readCookie = (cookieHeader, name) => {
   return null;
 };
 
+/**
+ * Normalise a requested post-sign-in origin and return it only when it is in
+ * the allow list; otherwise null. Only the origin is kept, so a path or query
+ * can't be smuggled into the redirect.
+ */
+const allowedReturnOrigin = (value, allowedOrigins) => {
+  if (typeof value !== 'string' || !value) return null;
+  let origin;
+  try {
+    origin = new URL(value).origin;
+  } catch {
+    return null;
+  }
+  return Array.isArray(allowedOrigins) && allowedOrigins.includes(origin) ? origin : null;
+};
+
+// Firebase Hosting forwards only the cookie named __session to functions, so
+// the OAuth state and the origin to return to share that one cookie value.
+const packOAuthCookie = (state, returnOrigin) =>
+  returnOrigin ? `${state}~${Buffer.from(returnOrigin).toString('base64url')}` : state;
+
+const unpackOAuthCookie = (value) => {
+  if (typeof value !== 'string' || !value) return { state: null, returnOrigin: null };
+  const [state, encoded] = value.split('~', 2);
+  let returnOrigin = null;
+  if (encoded) {
+    try {
+      returnOrigin = Buffer.from(encoded, 'base64url').toString('utf8');
+    } catch {
+      returnOrigin = null;
+    }
+  }
+  return { state: state || null, returnOrigin };
+};
+
 module.exports = {
   AuthError,
   ConfigError,
   DEFAULT_TTL_SECONDS,
+  allowedReturnOrigin,
   bearerToken,
   createOAuthState,
+  packOAuthCookie,
   readCookie,
   safeEqual,
   signSession,
+  unpackOAuthCookie,
   verifySession,
 };
