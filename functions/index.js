@@ -13,6 +13,7 @@ const {
 } = require("./lib/session");
 const { learningRoadmap, scoreResume, skillGap } = require("./lib/analysis");
 const { publicGitHubSnapshot } = require("./lib/github");
+const { toPublicProfile, usernameFromPath } = require("./lib/public-profile");
 
 // Initialize Firebase Admin SDK
 admin.initializeApp();
@@ -528,6 +529,40 @@ exports.profilesProgress = withAuth(async (req, res, { userId }) => {
     const status = error.message.includes('not found') ? 404 : 400;
     return res.status(status).json({ error: error.message, type: 'validation_error' });
   }
+});
+
+// Public profile endpoint (GET /api/public-profiles/<username>). No sign-in
+// needed. Answers 404 unless the owner turned on preferences.publicProfile,
+// and returns only the allow-listed fields in functions/lib/public-profile.js.
+exports.publicProfile = onRequest((req, res) => {
+  corsHandler(req, res, async () => {
+    if (req.method !== 'GET') {
+      return res.status(405).json({ error: 'Method not allowed' });
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    const username = usernameFromPath(req.path);
+    if (!username) {
+      return res.status(400).json({ error: 'Invalid username' });
+    }
+    try {
+      const snapshot = await db.collection('users').where('username', '==', username).limit(5).get();
+      // A renamed GitHub login can leave an older account with the same name;
+      // prefer the account that signed in most recently.
+      const users = snapshot.docs
+        .map((doc) => doc.data())
+        .sort((a, b) => String(b.lastLoginAt || '').localeCompare(String(a.lastLoginAt || '')));
+      const user = users[0];
+      const profile = user ? await getProfile(String(user.id)) : null;
+      const view = toPublicProfile(user, profile);
+      if (!view) {
+        return res.status(404).json({ error: 'Profile not found or not public' });
+      }
+      return res.json(view);
+    } catch (error) {
+      logger.error('Public profile lookup failed', error);
+      return sendError(res, error);
+    }
+  });
 });
 
 // Analysis endpoints. Everything is computed from public GitHub data, the
