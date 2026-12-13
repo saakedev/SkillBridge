@@ -87,6 +87,10 @@
         "function": "mcpResumeAnalysis"
       },
       {
+        "source": "/api/public-profiles/**",
+        "function": "publicProfile"
+      },
+      {
         "source": "/health",
         "function": "health"
       },
