@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { suite } = require('./lib/harness.js');
+const { suite, until } = require('./lib/harness.js');
 
 const { scenario } = suite();
 const key = 'skillbridge-interview-v1';
@@ -19,7 +19,7 @@ scenario('interview prep survives reload and a later visit, then erases on reset
   await page.getByLabel('Next step for this gap').fill('Ask a stakeholder for a mock interview.');
   await page.getByRole('button', { name: 'Job & résumé' }).click();
   await page.getByLabel('Job posting').fill('SQL reporting\nData validation\nStakeholder interviews\nAccessibility reviews');
-  await page.waitForFunction(k => localStorage.getItem(k)?.includes('Accessibility reviews'), key);
+  await until(page, k => localStorage.getItem(k)?.includes('Accessibility reviews'), key);
 
   await page.reload();
   assert.equal(await page.getByLabel('Job posting').inputValue(), 'SQL reporting\nData validation\nStakeholder interviews\nAccessibility reviews');
@@ -46,7 +46,7 @@ scenario('interview prep survives reload and a later visit, then erases on reset
   await notes(page).fill('Synthetic cross-tab note');
   await later.getByRole('button', { name: 'Workbench' }).click();
   await later.locator('#queue-list button').nth(1).click();
-  await later.waitForFunction(() => document.getElementById('notes').value === 'Synthetic cross-tab note');
+  await until(later, () => document.getElementById('notes').value === 'Synthetic cross-tab note');
 
   await page.getByRole('button', { name: 'Job & résumé' }).click();
   await page.getByRole('button', { name: 'Start blank' }).click();
@@ -54,7 +54,7 @@ scenario('interview prep survives reload and a later visit, then erases on reset
   await later.locator('#queue-list button').first().waitFor({ state: 'detached' });
   // Nothing is left to lose, so the sample reloads without a prompt.
   await page.getByRole('button', { name: 'Reload sample' }).click();
-  await page.waitForFunction(k => localStorage.getItem(k) === null, key);
+  await until(page, k => localStorage.getItem(k) === null, key);
   await page.reload();
   assert.equal(await active(page).innerText(), 'SQL reporting');
   assert.equal(await notes(page).inputValue(), '');
@@ -72,12 +72,14 @@ scenario('unreadable or unwritable storage falls back without losing the page', 
   await page.goto(host.url + '#/interview');
   assert.equal(await active(page).innerText(), 'SQL reporting');
   assert.match(await page.locator('#draft-status').innerText(), /could not be read/);
+  assert.match(await page.locator('#draft-warning').innerText(), /could not be read/);
 
   await page.evaluate(() => {
     Storage.prototype.setItem = () => { throw new DOMException('Synthetic quota', 'QuotaExceededError'); };
   });
   await notes(page).fill('Kept in memory');
-  await page.locator('#draft-status', { hasText: /could not save/ }).waitFor();
+  await page.locator('#draft-warning', { hasText: /could not save/ }).waitFor();
+  assert.match(await page.locator('#draft-status').innerText(), /could not save/);
   assert.equal(await notes(page).inputValue(), 'Kept in memory');
 });
 
