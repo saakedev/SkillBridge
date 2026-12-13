@@ -3,6 +3,16 @@ import { userDataIsolation } from './userDataIsolation';
 // Mock fetch globally
 global.fetch = jest.fn();
 
+// Builds a session token in the API's "sb1.<payload>.<signature>" shape. The
+// browser never checks the signature, so any value works here.
+const makeToken = (userId: string, expiresInSeconds = 3600, login = 'testuser') => {
+  const now = Math.floor(Date.now() / 1000);
+  const payload = Buffer.from(
+    JSON.stringify({ v: 1, sub: userId, login, iat: now, exp: now + expiresInSeconds })
+  ).toString('base64url');
+  return `sb1.${payload}.test-signature`;
+};
+
 describe('UserDataIsolation', () => {
   beforeEach(() => {
     // Clear localStorage before each test
@@ -15,11 +25,9 @@ describe('UserDataIsolation', () => {
 
   describe('Session Management', () => {
     it('should initialize session with valid tokens', () => {
-      const currentTime = Date.now();
-      const accessToken = `github_12345_${currentTime}_` + Buffer.from('test_github_token').toString('base64');
-      const refreshToken = `refresh_12345_${currentTime}`;
+            const accessToken = makeToken('12345');
       
-      const result = userDataIsolation.initializeSession(accessToken, refreshToken);
+      const result = userDataIsolation.initializeSession(accessToken);
       expect(result).toBe(true);
       
       const session = userDataIsolation.getCurrentSession();
@@ -28,27 +36,30 @@ describe('UserDataIsolation', () => {
     });
 
     it('should reject invalid token format', () => {
-      const result = userDataIsolation.initializeSession('invalid_token', 'invalid_refresh');
+      const result = userDataIsolation.initializeSession('invalid_token');
       expect(result).toBe(false);
       
       const session = userDataIsolation.getCurrentSession();
       expect(session).toBeNull();
     });
 
+    it('should reject the old unsigned github_<id> token format', () => {
+      const legacy = 'github_12345_' + Date.now() + '_' + Buffer.from('gho_example').toString('base64');
+      expect(userDataIsolation.initializeSession(legacy)).toBe(false);
+      expect(userDataIsolation.getCurrentSession()).toBeNull();
+    });
+
     it('should reject expired tokens', () => {
-      const oldTimestamp = Date.now() - (50 * 60 * 60 * 1000); // 50 hours ago (beyond test limit)
-      const accessToken = `github_12345_${oldTimestamp}_` + Buffer.from('test_github_token').toString('base64');
-      const refreshToken = `refresh_12345_${oldTimestamp}`;
+            const accessToken = makeToken('12345', -60);
       
-      const result = userDataIsolation.initializeSession(accessToken, refreshToken);
+      const result = userDataIsolation.initializeSession(accessToken);
       expect(result).toBe(false);
     });
 
     it('should clear session and cache', () => {
-      const accessToken = 'github_12345_' + Date.now() + '_' + Buffer.from('test_github_token').toString('base64');
-      const refreshToken = 'refresh_12345_' + Date.now();
+      const accessToken = makeToken('12345');
       
-      userDataIsolation.initializeSession(accessToken, refreshToken);
+      userDataIsolation.initializeSession(accessToken);
       expect(userDataIsolation.getCurrentSession()).not.toBeNull();
       
       userDataIsolation.clearSession();
@@ -60,9 +71,8 @@ describe('UserDataIsolation', () => {
 
   describe('Data Validation', () => {
     beforeEach(() => {
-      const accessToken = 'github_12345_' + Date.now() + '_' + Buffer.from('test_github_token').toString('base64');
-      const refreshToken = 'refresh_12345_' + Date.now();
-      userDataIsolation.initializeSession(accessToken, refreshToken);
+      const accessToken = makeToken('12345');
+      userDataIsolation.initializeSession(accessToken);
     });
 
     it('should validate user data belongs to current user', async () => {
@@ -127,9 +137,8 @@ describe('UserDataIsolation', () => {
 
   describe('Caching', () => {
     beforeEach(() => {
-      const accessToken = 'github_12345_' + Date.now() + '_' + Buffer.from('test_github_token').toString('base64');
-      const refreshToken = 'refresh_12345_' + Date.now();
-      userDataIsolation.initializeSession(accessToken, refreshToken);
+      const accessToken = makeToken('12345');
+      userDataIsolation.initializeSession(accessToken);
     });
 
     it('should cache and return cached data', async () => {
@@ -167,9 +176,8 @@ describe('UserDataIsolation', () => {
       (fetch as jest.Mock).mockClear(); // Clear the mock call count
 
       // Initialize new session
-      const accessToken = 'github_67890_' + Date.now() + '_' + Buffer.from('test_github_token').toString('base64');
-      const refreshToken = 'refresh_67890_' + Date.now();
-      userDataIsolation.initializeSession(accessToken, refreshToken);
+      const accessToken = makeToken('67890');
+      userDataIsolation.initializeSession(accessToken);
 
       // Mock different user data
       (fetch as jest.Mock).mockResolvedValue({
@@ -184,9 +192,8 @@ describe('UserDataIsolation', () => {
 
   describe('Repository Isolation', () => {
     beforeEach(() => {
-      const accessToken = 'github_12345_' + Date.now() + '_' + Buffer.from('test_github_token').toString('base64');
-      const refreshToken = 'refresh_12345_' + Date.now();
-      userDataIsolation.initializeSession(accessToken, refreshToken);
+      const accessToken = makeToken('12345');
+      userDataIsolation.initializeSession(accessToken);
     });
 
     it('should filter repositories to only user owned ones', async () => {
@@ -221,23 +228,19 @@ describe('UserDataIsolation', () => {
 
   describe('Session Integrity', () => {
     it('should validate session integrity', () => {
-      const accessToken = 'github_12345_' + Date.now() + '_' + Buffer.from('test_github_token').toString('base64');
-      const refreshToken = 'refresh_12345_' + Date.now();
+      const accessToken = makeToken('12345');
       
-      userDataIsolation.initializeSession(accessToken, refreshToken);
+      userDataIsolation.initializeSession(accessToken);
       localStorage.setItem('accessToken', accessToken);
-      localStorage.setItem('refreshToken', refreshToken);
       
       expect(userDataIsolation.validateSessionIntegrity()).toBe(true);
     });
 
     it('should detect session tampering', () => {
-      const accessToken = 'github_12345_' + Date.now() + '_' + Buffer.from('test_github_token').toString('base64');
-      const refreshToken = 'refresh_12345_' + Date.now();
+      const accessToken = makeToken('12345');
       
-      userDataIsolation.initializeSession(accessToken, refreshToken);
+      userDataIsolation.initializeSession(accessToken);
       localStorage.setItem('accessToken', accessToken);
-      localStorage.setItem('refreshToken', refreshToken);
       
       // Tamper with localStorage
       localStorage.setItem('accessToken', 'tampered_token');
@@ -250,10 +253,9 @@ describe('UserDataIsolation', () => {
   describe('Multi-User Isolation', () => {
     it('should prevent data leakage between users', async () => {
       // User 1 session
-      const user1AccessToken = 'github_12345_' + Date.now() + '_' + Buffer.from('user1_token').toString('base64');
-      const user1RefreshToken = 'refresh_12345_' + Date.now();
+      const user1AccessToken = makeToken('12345');
       
-      userDataIsolation.initializeSession(user1AccessToken, user1RefreshToken);
+      userDataIsolation.initializeSession(user1AccessToken);
       
       (fetch as jest.Mock).mockResolvedValue({
         ok: true,
@@ -270,10 +272,9 @@ describe('UserDataIsolation', () => {
       // Clear session and switch to User 2
       userDataIsolation.clearSession();
       
-      const user2AccessToken = 'github_67890_' + Date.now() + '_' + Buffer.from('user2_token').toString('base64');
-      const user2RefreshToken = 'refresh_67890_' + Date.now();
+      const user2AccessToken = makeToken('67890');
       
-      userDataIsolation.initializeSession(user2AccessToken, user2RefreshToken);
+      userDataIsolation.initializeSession(user2AccessToken);
       
       (fetch as jest.Mock).mockResolvedValue({
         ok: true,
@@ -294,9 +295,8 @@ describe('UserDataIsolation', () => {
 
   describe('Error Handling', () => {
     beforeEach(() => {
-      const accessToken = 'github_12345_' + Date.now() + '_' + Buffer.from('test_github_token').toString('base64');
-      const refreshToken = 'refresh_12345_' + Date.now();
-      userDataIsolation.initializeSession(accessToken, refreshToken);
+      const accessToken = makeToken('12345');
+      userDataIsolation.initializeSession(accessToken);
     });
 
     it('should handle network errors gracefully', async () => {

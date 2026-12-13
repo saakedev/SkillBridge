@@ -73,9 +73,7 @@ describe('GitHubService', () => {
         userId: '12345',
         username: 'testuser',
         accessToken: 'test-access-token',
-        refreshToken: 'test-refresh-token',
         expiresAt: Date.now() + 3600000,
-        githubToken: 'github-token'
       });
     });
 

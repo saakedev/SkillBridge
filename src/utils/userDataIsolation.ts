@@ -14,10 +14,38 @@ interface UserSession {
   userId: string;
   username: string;
   accessToken: string;
-  refreshToken: string;
   expiresAt: number;
-  githubToken?: string;
 }
+
+interface SessionTokenPayload {
+  v: number;
+  sub: string;
+  login: string;
+  iat: number;
+  exp: number;
+}
+
+/**
+ * Read the payload of a signed session token ("sb1.<payload>.<signature>").
+ * The browser cannot check the signature; the API does that on every call.
+ * This only reads the user id, login and expiry for the UI.
+ */
+export const decodeSessionToken = (token: string): SessionTokenPayload | null => {
+  if (typeof token !== 'string') return null;
+  const parts = token.split('.');
+  if (parts.length !== 3 || parts[0] !== 'sb1') return null;
+  try {
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+    const payload = JSON.parse(atob(padded));
+    if (!payload || typeof payload.sub !== 'string' || typeof payload.exp !== 'number') {
+      return null;
+    }
+    return payload as SessionTokenPayload;
+  } catch {
+    return null;
+  }
+};
 
 interface GitHubUserData {
   id: number;
@@ -99,116 +127,47 @@ class UserDataIsolation {
   /**
    * Initialize user session with proper validation and logging
    */
-  public initializeSession(accessToken: string, refreshToken: string): boolean {
+  public initializeSession(accessToken: string): boolean {
     const traceId = logger.generateTraceId();
     logger.setTraceId(traceId);
 
-    logger.info('Session initialization started', {
-      hasAccessToken: !!accessToken,
-      hasRefreshToken: !!refreshToken,
-      accessTokenPrefix: accessToken?.substring(0, 10) + '...'
-    }, 'UserDataIsolation');
-
     try {
-      // Validate input parameters
-      const tokenValidation = validator.validate({
-        accessToken,
-        refreshToken
-      }, {
-        accessToken: {
-          type: 'string',
-          required: true,
-          minLength: 10,
-          custom: (value) => value.startsWith('github_') ? null : 'Access token must start with github_'
-        },
-        refreshToken: {
-          type: 'string',
-          required: true,
-          minLength: 10,
-          custom: (value) => value.startsWith('refresh_') ? null : 'Refresh token must start with refresh_'
-        }
-      });
-
-      if (!tokenValidation.isValid) {
-        logger.security('Invalid token format during session initialization', 'high', {
-          errors: tokenValidation.errors
-        });
+      const payload = decodeSessionToken(accessToken);
+      if (!payload) {
+        logger.security('Invalid session token format during session initialization', 'high', {});
         throw new Error('Invalid token format');
       }
 
-      // Extract user ID from token
-      const tokenParts = accessToken.split('_');
-      if (tokenParts.length < 4) {
-        logger.security('Malformed access token structure', 'high', {
-          tokenParts: tokenParts.length,
-          expected: 4
-        });
-        throw new Error('Malformed access token');
-      }
-
-      const userId = tokenParts[1];
-      const timestamp = parseInt(tokenParts[2]);
-      const githubTokenBase64 = tokenParts[3];
-
-      // Validate timestamp (token shouldn't be older than 24 hours)
-      const tokenAge = Date.now() - timestamp;
-      const maxAge = process.env.NODE_ENV === 'test' ? 48 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000;
-      
-      if (tokenAge > maxAge) {
-        logger.security('Expired token detected', 'medium', {
-          tokenAge,
-          maxAge,
-          userId
-        });
+      const expiresAt = payload.exp * 1000;
+      if (expiresAt <= Date.now()) {
+        logger.security('Expired token detected', 'medium', { userId: payload.sub });
         throw new Error('Token expired');
       }
 
-      // Decode GitHub token (browser-compatible)
-      let githubToken: string;
-      try {
-        githubToken = atob(githubTokenBase64);
-        
-        // Validate GitHub token format
-        if (!githubToken || githubToken.length < 10) {
-          throw new Error('Invalid GitHub token');
-        }
-      } catch (error) {
-        logger.security('GitHub token decoding failed', 'high', {
-          error: (error as Error).message,
-          userId
-        });
-        throw new Error('Invalid GitHub token encoding');
-      }
-
-      // Create session
       this.currentSession = {
-        userId,
-        username: '', // Will be populated after user data fetch
+        userId: payload.sub,
+        username: payload.login || '',
         accessToken,
-        refreshToken,
-        expiresAt: timestamp + (24 * 60 * 60 * 1000), // 24 hours
-        githubToken
+        expiresAt
       };
 
-      // Set user context for logging
-      logger.setUserId(userId);
+      logger.setUserId(payload.sub);
 
-      // Clear any existing cache for different user
+      // Clear any existing cache for a different user
       this.clearCache();
 
       logger.info('Session initialization completed successfully', {
-        userId,
-        expiresAt: new Date(this.currentSession.expiresAt).toISOString(),
+        userId: payload.sub,
+        expiresAt: new Date(expiresAt).toISOString(),
         cacheCleared: true
       }, 'UserDataIsolation');
 
       return true;
     } catch (error) {
       logger.error('Session initialization failed', error as Error, {
-        hasAccessToken: !!accessToken,
-        hasRefreshToken: !!refreshToken
+        hasAccessToken: !!accessToken
       }, 'UserDataIsolation');
-      
+
       this.clearSession();
       return false;
     }
@@ -240,7 +199,6 @@ class UserDataIsolation {
     
     // Clear localStorage tokens
     localStorage.removeItem('accessToken');
-    localStorage.removeItem('refreshToken');
   }
 
   /**
@@ -312,21 +270,18 @@ class UserDataIsolation {
     }
 
     // Validate required session fields
-    if (!this.currentSession.userId || !this.currentSession.accessToken || !this.currentSession.githubToken) {
+    if (!this.currentSession.userId || !this.currentSession.accessToken) {
       console.error('❌ SESSION_CHECK: Missing required session fields', {
         hasUserId: !!this.currentSession.userId,
-        hasAccessToken: !!this.currentSession.accessToken,
-        hasGithubToken: !!this.currentSession.githubToken
+        hasAccessToken: !!this.currentSession.accessToken
       });
       return false;
     }
 
     // Validate localStorage tokens match session
     const storedAccessToken = localStorage.getItem('accessToken');
-    const storedRefreshToken = localStorage.getItem('refreshToken');
-    
-    if (storedAccessToken !== this.currentSession.accessToken || 
-        storedRefreshToken !== this.currentSession.refreshToken) {
+
+    if (storedAccessToken !== this.currentSession.accessToken) {
       console.error('❌ SESSION_CHECK: Token mismatch between session and localStorage');
       this.clearSession();
       return false;
@@ -361,10 +316,12 @@ class UserDataIsolation {
     options: RequestInit = {}
   ): Promise<GitHubApiResponse<T>> {
     const session = this.getCurrentSession();
-    if (!session || !session.githubToken) {
-      throw new Error('No valid session or GitHub token');
+    if (!session) {
+      throw new Error('No valid session');
     }
 
+    // Public GitHub REST API: the app only reads public profile data, so no
+    // GitHub credential is kept in the browser.
     const url = `${this.GITHUB_API_BASE}${endpoint}`;
     const startTime = performance.now();
 
@@ -398,9 +355,7 @@ class UserDataIsolation {
 
     try {
       const headers: Record<string, string> = {
-        'Authorization': `Bearer ${session.githubToken}`,
-        'Accept': 'application/vnd.github.v3+json',
-        'User-Agent': 'SkillBridge/1.0',
+        'Accept': 'application/vnd.github+json',
         'X-GitHub-Api-Version': '2022-11-28',
         ...((options.headers as Record<string, string>) || {})
       };
@@ -590,12 +545,11 @@ class UserDataIsolation {
   public async fetchUserProfile(): Promise<GitHubUserData | null> {
     return measurePerformance('fetchUserProfile', async () => {
       const session = this.getCurrentSession();
-      if (!session || !session.githubToken) {
+      if (!session) {
         logger.security('Attempted to fetch user profile without valid session', 'high', {
-          hasSession: !!session,
-          hasToken: !!(session?.githubToken)
+          hasSession: false
         });
-        throw new Error('No valid session or GitHub token');
+        throw new Error('No valid session');
       }
 
       const cacheKey = `user_profile_${session.userId}`;
@@ -613,7 +567,7 @@ class UserDataIsolation {
           userId: session.userId
         }, 'UserDataIsolation');
 
-        const apiResponse = await this.makeGitHubApiRequest<GitHubUserData>('/user');
+        const apiResponse = await this.makeGitHubApiRequest<GitHubUserData>(`/users/${encodeURIComponent(session.username)}`);
         const userData = apiResponse.data;
 
         // Create a comprehensive GitHub user schema that includes all expected fields
@@ -704,7 +658,7 @@ class UserDataIsolation {
       } catch (error) {
         logger.error('Error fetching user profile', error as Error, {
           userId: session.userId,
-          hasToken: !!session.githubToken
+          hasSession: true
         }, 'UserDataIsolation');
         throw error;
       }
@@ -717,12 +671,11 @@ class UserDataIsolation {
   public async fetchUserRepositories(page: number = 1, perPage: number = 30): Promise<GitHubRepository[]> {
     return measurePerformance('fetchUserRepositories', async () => {
       const session = this.getCurrentSession();
-      if (!session || !session.githubToken) {
+      if (!session) {
         logger.security('Attempted to fetch repositories without valid session', 'high', {
-          hasSession: !!session,
-          hasToken: !!(session?.githubToken)
+          hasSession: false
         });
-        throw new Error('No valid session or GitHub token');
+        throw new Error('No valid session');
       }
 
       // Validate pagination parameters
@@ -755,7 +708,7 @@ class UserDataIsolation {
           perPage
         }, 'UserDataIsolation');
 
-        const endpoint = `/user/repos?sort=updated&per_page=${perPage}&page=${page}&type=all`;
+        const endpoint = `/users/${encodeURIComponent(session.username)}/repos?sort=updated&per_page=${perPage}&page=${page}&type=owner`;
         const apiResponse = await this.makeGitHubApiRequest<GitHubRepository[]>(endpoint);
         const repositories = apiResponse.data;
 
@@ -935,7 +888,7 @@ class UserDataIsolation {
           userId: session.userId,
           page,
           perPage,
-          hasToken: !!session.githubToken
+          hasSession: true
         }, 'UserDataIsolation');
         throw error;
       }
@@ -963,55 +916,14 @@ class UserDataIsolation {
       headers
     });
 
-    // Handle token refresh if needed
+    // Sessions are not refreshed silently: an expired or revoked session
+    // means the user signs in again.
     if (response.status === 401) {
-      const refreshed = await this.refreshSession();
-      if (refreshed) {
-        // Retry with new token
-        const newSession = this.getCurrentSession();
-        if (newSession) {
-          headers['Authorization'] = `Bearer ${newSession.accessToken}`;
-          return fetch(`${this.API_BASE_URL}${endpoint}`, {
-            ...options,
-            headers
-          });
-        }
-      }
+      this.clearSession();
       throw new Error('Authentication failed');
     }
 
     return response;
-  }
-
-  /**
-   * Refresh user session
-   */
-  private async refreshSession(): Promise<boolean> {
-    if (!this.currentSession) {
-      return false;
-    }
-
-    try {
-      const response = await fetch(`${this.API_BASE_URL}/api/auth/refresh`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          refreshToken: this.currentSession.refreshToken
-        })
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        return this.initializeSession(data.accessToken, data.refreshToken);
-      }
-
-      return false;
-    } catch (error) {
-      console.error('Session refresh failed:', error);
-      return false;
-    }
   }
 
   /**
@@ -1134,8 +1046,8 @@ class UserDataIsolation {
   public async fetchUserEvents(page: number = 1, perPage: number = 30): Promise<any[]> {
     return measurePerformance('fetchUserEvents', async () => {
       const session = this.getCurrentSession();
-      if (!session || !session.githubToken) {
-        throw new Error('No valid session or GitHub token');
+      if (!session) {
+        throw new Error('No valid session');
       }
 
       const cacheKey = `user_events_${session.userId}_${page}_${perPage}`;

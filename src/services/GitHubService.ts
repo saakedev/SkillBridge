@@ -129,7 +129,7 @@ class GitHubService {
     
     // Get current session
     const session = this.userDataIsolation.getCurrentSession();
-    if (!session || !session.githubToken) {
+    if (!session) {
       logError('GitHub API request without valid token', undefined, {
         url,
         traceId
@@ -139,7 +139,6 @@ class GitHubService {
 
     // Prepare headers
     const headers = {
-      'Authorization': `Bearer ${session.githubToken}`,
       'Accept': 'application/vnd.github.v3+json',
       'User-Agent': 'SkillBridge/1.0',
       'X-GitHub-Api-Version': '2022-11-28',
