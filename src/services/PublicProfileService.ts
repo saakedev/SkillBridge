@@ -1,4 +1,5 @@
 import { logError, logUserAction } from '../utils/logger';
+import { API_BASE_URL } from '../config/env';
 
 export interface PublicProfileData {
   id: string;
@@ -117,7 +118,7 @@ class PublicProfileService {
   private baseUrl: string;
   
   constructor() {
-    this.baseUrl = process.env.REACT_APP_API_URL || 'https://skillbridge-career-dev.web.app';
+    this.baseUrl = API_BASE_URL;
   }
 
   private async makeRequest<T>(

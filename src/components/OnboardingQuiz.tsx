@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { Button } from './ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
+import { API_BASE_URL } from '../config/env';
 // AhaMomentCard removed - implementing simplified flow
 
 interface QuizData {
@@ -115,7 +116,6 @@ export const OnboardingQuiz: React.FC = () => {
       }
 
       // Create profile using the new API endpoint
-      const API_BASE_URL = process.env.REACT_APP_API_URL || 'https://skillbridge-career-dev.web.app';
       const token = localStorage.getItem('accessToken');
       
       if (!token) {
