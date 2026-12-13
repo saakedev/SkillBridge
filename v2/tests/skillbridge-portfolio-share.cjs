@@ -10,7 +10,7 @@ const app = path.resolve(__dirname, '..');
 const mime = { html: 'text/html', js: 'text/javascript', css: 'text/css' };
 const files = new Set([
   'index.html', 'style.css', 'app.js', 'career.js', 'career-data.js',
-  'portfolio.html', 'portfolio-share.js', 'portfolio-share.css',
+  'portfolio.html', 'portfolio-share.js', 'portfolio-share.css', 'theme.js', 'resume-import.js',
 ]);
 const csp = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://api.github.com; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 const legacy = '/lab/skillbridge/';
@@ -240,6 +240,26 @@ test('publishes a stable saake.dev link and opens it through the legacy 307 in a
   await setup(page, 'https://skillbridge.saake.dev/');
   await control(page).click();
   assert.match(await output(page).inputValue(), /^https:\/\/skillbridge\.saake\.dev\/portfolio\.html#portfolio-v1=/);
+});
+
+test('visitor page has the SkillBridge icon, description and share metadata', async t => {
+  const page = await session(t);
+  const requested = [];
+  page.on('request', request => requested.push(new URL(request.url()).pathname));
+  await page.goto(origin + release + 'portfolio.html#portfolio-v1=fixture-share/selected-one');
+  const head = await page.evaluate(() => ({
+    icon: document.querySelector('link[rel="icon"]')?.getAttribute('href'),
+    iconType: document.querySelector('link[rel="icon"]')?.type,
+    description: document.querySelector('meta[name="description"]')?.content,
+    ogTitle: document.querySelector('meta[property="og:title"]')?.content,
+    robots: document.querySelector('meta[name="robots"]')?.content,
+  }));
+  assert.match(head.icon, /^data:image\/svg\+xml,/);
+  assert.equal(head.iconType, 'image/svg+xml');
+  assert.match(head.description, /GitHub/);
+  assert.equal(head.ogTitle, 'Project portfolio · SkillBridge');
+  assert.equal(head.robots, 'noindex, nofollow');
+  assert.equal(requested.includes('/favicon.ico'), false);
 });
 
 test('rejects missing, stale, oversized and malicious fragments without reflecting markup', async t => {

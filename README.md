@@ -1,78 +1,90 @@
 # SkillBridge
 
-[SkillBridge V2](./v2/) builds a learning plan from your target role and available time. Optionally enter a GitHub username to pull public repository languages and topics when you request an evidence refresh. Track milestones, select projects for a portfolio and résumé, and download or print each work sample. Your plan, imported evidence, and progress are saved in this browser and can be cleared from the app.
+SkillBridge is an evidence-first career workbench for developers. Pick a target role and the hours you have each week, and it builds a learning plan, checks your public GitHub projects for evidence of each skill, gives every gap a concrete project and a "done when" check, and helps you share the work and rehearse interview answers.
 
-Create a public portfolio link from the repositories you select. The URL fragment carries only the original public GitHub repository references. When available, the visitor page shows GitHub-reported source languages by share of code bytes, the license, and the last push date. Links to the source repositories stay visible offline. Anyone with the link can open it. Existing links keep the selected addresses.
+It is a static web app in [`v2/`](./v2/). There is no account, no server of its own and no AI: plans come from a readable skill map, matching is plain keyword overlap, and everything you enter stays in your browser.
 
-If a GitHub refresh fails temporarily, the app labels the saved evidence with its retrieval date. A confirmed GitHub 404 retires that evidence and disables new portfolio exports based on it. Evidence changes and clearing saved career data apply across open tabs.
+- Hosted: [saake.dev/lab/skillbridge](https://saake.dev/lab/skillbridge/)
+- About, privacy and terms: [`v2/landing.html`](./v2/landing.html), [`v2/privacy.html`](./v2/privacy.html), [`v2/terms.html`](./v2/terms.html)
 
-The interview workspace uses pasted requirements and résumé excerpts to attach verbatim evidence, mark gaps and write next steps, and rehearse answers. Download the prep packet as text or print it to PDF. Interview drafts stay in the current tab and are cleared on reload.
+## What works
 
-[Hosted Lab edition](https://saake.dev/lab/skillbridge/)
+**Career plan** (`#/plan`)
+- Seven roles: frontend, backend, full stack, data science, mobile, DevOps / cloud and machine learning engineer. Each maps to five or six skills with an official learning resource, a proof project and a completion check.
+- Optional GitHub evidence: on request, the browser reads up to 50 of a user's own public, non-fork repositories from the GitHub REST API and matches primary languages and topics to the role's skills. The app states that labels are not proof of proficiency or authorship.
+- Milestones ordered gaps first, with time estimates at your weekly pace, progress tracking and next-step notes. Download the plan as text or print it to PDF.
+- Proof checks: on request, the browser reads the README, top-level files and language breakdown of up to five of those repositories (at most 15 API requests, cached by last push, stops at the rate limit) and shows, under each milestone, which signals of its "done when" check were found, with links to the matching file or README. These are automated hints, not a verdict.
+- If GitHub is unreachable or rate-limited, saved evidence is labelled with its retrieval date; a confirmed 404 retires it.
 
-## V2 quickstart
+**Portfolio & résumé** (`#/portfolio`)
+- Choose repositories for a project portfolio and a project résumé; download or print either.
+- Create a public portfolio link. The URL fragment holds only the selected repository addresses; the visitor page (`portfolio.html`) loads each repository's language share, licence and last push from GitHub, and keeps source links usable offline.
 
-From the repository root, start the local server and open [http://localhost:8000/](http://localhost:8000/).
+**Interview prep** (`#/interview`)
+- Paste a job posting and résumé excerpts, or import a résumé from a PDF or Word (.docx) file. The file is read in the browser (PDF via a vendored copy of pdf.js in `v2/vendor/pdfjs`, Apache-2.0) and never uploaded.
+- Each requirement is matched to résumé passages with the shared words highlighted; attach evidence, mark gaps with a next step, and rehearse with template questions and follow-ups.
+- Download the prep packet as text or print it to PDF. The draft is saved in this browser until you choose Start blank or Reload sample.
+
+**Everywhere**
+- Each view and interview tab has its own URL (`#/plan`, `#/portfolio`, `#/interview`, `#/interview/job`, `#/interview/packet`), so links, reload and back/forward work.
+- Light and dark themes (system setting by default, or a System / Light / Dark toggle), WCAG AA colour contrast checked by a script, keyboard and screen-reader support, 44px targets, reduced motion and print styles.
+- Plan, progress, interview draft and theme choice live in `localStorage`. Clear saved career data removes the plan, Start blank erases the interview draft, and clearing the browser's site data removes everything. See [`v2/privacy.html`](./v2/privacy.html) for exactly what is stored and sent.
+
+### Limits
+
+- Evidence is only what GitHub reports publicly: primary language and topics. It cannot see private repositories, commit history or what you personally wrote.
+- Unauthenticated GitHub API requests are limited to 60 an hour per IP address.
+- Matching in Interview prep is keyword based; it does not understand synonyms.
+
+## Run it locally
+
+Any static file server works. From the repository root:
 
 ```sh
 python -m http.server 8000 --directory v2
 ```
 
-Run the regression tests with Node.js 18 or newer and installed Google Chrome. Set `CHROME_PATH` to a Chrome or Chromium executable to use a different browser binary.
+Then open <http://localhost:8000/> for the workspace or <http://localhost:8000/landing.html> for the introduction. No build step, no dependencies and no environment variables are needed.
+
+## Tests
+
+The tests use Node.js 18 or newer. Browser suites drive an installed Google Chrome through `playwright-core`; set `CHROME_PATH` to use another Chrome or Chromium binary.
 
 ```sh
 cd v2/tests
 npm ci
-npm test
+npm test                 # every suite: browser scenarios, unit tests and the contrast check
+npm run test:contrast    # only the WCAG contrast check (no browser needed)
+node --test career-data.unit.cjs   # only the skill catalogue unit tests (no browser needed)
 ```
 
-## V1 project context
+| File | Covers |
+| --- | --- |
+| `skillbridge.cjs` | Career plan, GitHub evidence and caching, exports, interview workbench, theme toggle, narrow layouts |
+| `skillbridge-portfolio-share.cjs` | Public portfolio links and the visitor page |
+| `skillbridge-routing.cjs` | Per-view URLs and back/forward |
+| `skillbridge-interview-storage.cjs` | Saving and erasing interview drafts |
+| `career-data.unit.cjs` | Role and skill catalogue consistency |
+| `contrast.cjs` | Colour token contrast in light and dark themes |
+| `pages.unit.cjs` | Links and shared head of the about, privacy and terms pages |
 
-A React dashboard for exploring what to learn next, starting with a GitHub profile. Repository activity, the learning roadmap and resume feedback share one workspace. The checked-in resume handler gives every submission a score of 75.
+## Repository layout
 
-## What it does
-
-- Starts GitHub sign-in, collects a developer profile during onboarding, and
-  shows repository activity. Firebase Functions contain the OAuth exchange
-  and Firestore reads and writes for profiles and roadmap progress.
-- Provides a dashboard and a command center with widgets for repository
-  activity, skills, and roadmap milestones.
-- Displays skill-gap suggestions and a learning roadmap. The Firebase handlers
-  return fixed examples. Other analysis handlers return empty lists.
-- Accepts a resume file and displays feedback. The dashboard reads the file as
-  text, even for PDF and Word uploads. The Firebase resume handler returns the
-  same score of 75 and the same section feedback for every submission.
-
-## Stack
-
-React 18, TypeScript, Create React App, React Router, and Tailwind CSS.
-The backend uses Firebase Functions on Node.js 22 and Cloud Firestore.
-The separate `mcp-servers/` package contains Model Context Protocol tools.
-The dashboard requests its analysis over HTTP from Firebase Functions.
-
-## Run it locally
-
-From the repository root, start the frontend with Node.js and npm.
-
-```sh
-npm ci
-npm start
+```
+v2/            the SkillBridge app (HTML, CSS, vanilla JS) and its tests
+src/, public/  V1 React app (legacy, see below)
+functions/     V1 Firebase Functions (legacy)
+mcp-servers/   V1 Model Context Protocol tools (legacy, not used by either app)
+UI/            unused design export
 ```
 
-Open `http://localhost:3000`. The landing page needs no environment variables.
-The sign-in and profile requests use `REACT_APP_API_URL`, which defaults to
-`https://skillbridge-career-dev.web.app`. Setting it redirects those requests,
-but the analysis hooks and OAuth callback still point to hosted addresses.
+## V1 status
 
-The Firebase OAuth function reads `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`
-from `functions/.env`, which is not committed.
+The root of this repository still holds V1, a Create React App dashboard built in mid-2025 with Firebase Functions and Firestore. It is legacy and not where development happens:
 
-For the separate MCP tools, the GitHub fetcher optionally reads `GITHUB_TOKEN`.
-The portfolio and resume tools read `USER_ID` and have a development default.
+- Its GitHub OAuth exchange and Firestore profile storage are real, but the skill-gap and roadmap handlers return fixed examples, the GitHub and skills analysis handlers return empty lists, and the résumé handler returns the same score of 75 for every upload.
+- Its API now issues signed, expiring session tokens (`functions/lib/session.js`), which need a `SESSION_SECRET` in `functions/.env` (see `functions/.env.example`). Hosted functions only change after a manual `firebase deploy --only functions`.
+- It is deployed by Vercel from this repository's `main` branch ([skillbridgev1.vercel.app](https://skillbridgev1.vercel.app)); the Vercel build runs `npm run build` at the root. Its API address comes from `REACT_APP_API_URL` (see `.env.example`).
+- To run it: `npm ci && npm start` at the root, then open <http://localhost:3000>. Sign-in needs the Firebase backend; see `firebase-setup.md`.
 
-## Status
-
-Last worked on in August 2026. The root `start:server` script points to a missing `server/` directory. Starting the
-frontend does not start Firebase or provide a fully local sign-in flow.
-Hosted sign-in, profile persistence, and deployment status
-have not been verified. [Frontend URL](https://skillbridgev1.vercel.app).
+New work goes into `v2/`.

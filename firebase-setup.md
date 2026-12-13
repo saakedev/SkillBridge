@@ -39,6 +39,18 @@ In Firebase Console:
   - Client ID: Ov23liDhBul8KpUPT8w3
   - Client Secret: set GITHUB_CLIENT_SECRET in functions/.env (never commit it)
 
+### 5. Session signing secret
+The API signs its own session tokens (HMAC-SHA256, 7-day expiry). Copy
+`functions/.env.example` to `functions/.env` and set `SESSION_SECRET` to a
+long random value:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
+```
+
+Without it, sign-in and every authenticated endpoint return an error.
+Changing it signs everyone out. Deploy with `firebase deploy --only functions`.
+
 ## Advantages Over Railway
 - **No build issues** - Firebase handles all the complexity
 - **Built-in auth** - No need to implement OAuth manually

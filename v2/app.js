@@ -15,6 +15,7 @@ const ui = Object.fromEntries([
   'active', 'position', 'active-status', 'active-title', 'next', 'evidence-note', 'candidates', 'gap', 'skip',
   'practice-question', 'follow-up', 'notes', 'gap-next', 'gap-next-panel', 'packet', 'packet-title', 'packet-summary', 'packet-body',
   'download', 'download-error', 'print', 'discard-dialog', 'cancel-discard', 'confirm-discard', 'announcement',
+  'draft-status',
 ].map(id => [id, document.getElementById(id)]));
 
 const bullet = /^\s*(?:[-*•▪◦‣·–—]|\d+[.)])\s+/u;
@@ -37,6 +38,7 @@ let activeId;
 let pinned = false;
 let serial = 0;
 let pendingReset;
+const defaultDraftStatus = ui['draft-status'].textContent;
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -178,6 +180,7 @@ function updateFromSources() {
     activeId = (unskipped.find(row => findPassages(row.quote).suggested.length) || unskipped[0] || rows[0])?.id;
   }
   renderWorkbench();
+  scheduleSave();
   if (invalidated) announce('Some attached evidence changed. Your answer notes are still here.');
 }
 
@@ -306,6 +309,7 @@ function setActive(row) {
   activeId = row.id;
   pinned = true;
   renderWorkbench();
+  scheduleSave();
   ui['active-title'].focus();
 }
 
@@ -362,6 +366,7 @@ function attach(row, result) {
   row.review = undefined;
   pinned = true;
   renderWorkbench();
+  scheduleSave();
   ui.candidates.querySelector('.attached blockquote')?.focus();
   announce('Passage ' + result.passage.number + ' attached. The follow-up question has updated.');
 }
@@ -411,7 +416,7 @@ function renderCandidates(row, results, selected) {
     const action = element('button', 'button', 'Add résumé excerpts');
     action.type = 'button';
     action.addEventListener('click', () => {
-      showView('sources');
+      openView('sources');
       ui.resume.focus();
     });
     ui.candidates.append(action);
@@ -482,6 +487,14 @@ function showView(view, focus = false) {
   else if (view === 'packet') ui['packet-title'].focus();
   else (currentRow() ? ui['active-title'] : ui['empty-title']).focus();
 }
+
+// User-initiated changes also update the address bar (see career.js router).
+function openView(view, focus = false) {
+  showView(view, focus);
+  window.SkillBridgeRouter?.interviewView(view);
+}
+
+window.SkillBridgeInterview = { showView };
 
 function packetEntries() {
   return rows.filter(row => !row.skipped).map(row => ({
@@ -582,6 +595,174 @@ function download() {
   }
 }
 
+// ---- Saved draft ---------------------------------------------------------
+// The posting, résumé excerpts and per-requirement work are kept in this
+// browser's localStorage so a reload or a later visit continues the prep.
+// An untouched sample is never stored; Reload sample or Start blank erase it.
+const draftKey = 'skillbridge-interview-v1';
+const maxDraftChars = 400000;
+let draftTimer;
+let savedDraft = null;
+let draftBlocked = false;
+
+function isPristineSample() {
+  return ui.requirements.value === sample.requirements && ui.resume.value === sample.resume &&
+    !archive.size && !rows.some(hasWork);
+}
+
+function draftFields(row) {
+  return {
+    key: row.key, quote: row.quote, source: row.source, notes: row.notes, nextStep: row.nextStep,
+    attachment: row.attachment, gap: row.gap, skipped: row.skipped, review: row.review, ambiguous: row.ambiguous,
+  };
+}
+
+function draftText() {
+  return JSON.stringify({
+    version: 1,
+    requirements: ui.requirements.value,
+    resume: ui.resume.value,
+    rows: rows.map(draftFields),
+    archive: [...archive.values()].map(draftFields),
+    active: rows.findIndex(row => row.id === activeId),
+  });
+}
+
+function showDraftStatus(message) {
+  ui['draft-status'].textContent = message;
+}
+
+function writeDraft() {
+  clearTimeout(draftTimer);
+  draftTimer = undefined;
+  try {
+    if (isPristineSample()) {
+      localStorage.removeItem(draftKey);
+      savedDraft = null;
+    } else {
+      const raw = draftText();
+      if (raw.length > maxDraftChars) throw new RangeError('draft too large');
+      if (raw !== savedDraft) localStorage.setItem(draftKey, raw);
+      savedDraft = raw;
+    }
+    if (draftBlocked) showDraftStatus(defaultDraftStatus);
+    draftBlocked = false;
+  } catch {
+    if (!draftBlocked) {
+      showDraftStatus('This browser could not save your prep. It stays available until you leave this page.');
+      announce('This browser could not save your prep.');
+    }
+    draftBlocked = true;
+  }
+}
+
+function scheduleSave() {
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(writeDraft, 250);
+}
+
+function cancelSave() {
+  clearTimeout(draftTimer);
+  draftTimer = undefined;
+}
+
+function flushSave() {
+  if (draftTimer !== undefined) writeDraft();
+}
+
+const asText = value => typeof value === 'string' ? value : '';
+
+function restoredRow(saved) {
+  return {
+    notes: asText(saved?.notes).slice(0, 20000),
+    nextStep: typeof saved?.nextStep === 'string' ? saved.nextStep.slice(0, 20000) : undefined,
+    attachment: typeof saved?.attachment === 'string' ? saved.attachment : undefined,
+    gap: saved?.gap === true,
+    skipped: saved?.skipped === true,
+    review: saved?.review === 'duplicate' || saved?.review === 'passage' ? saved.review : undefined,
+  };
+}
+
+function readDraft(raw) {
+  if (raw === null) return null;
+  const saved = JSON.parse(raw);
+  if (saved?.version !== 1 || typeof saved.requirements !== 'string' || typeof saved.resume !== 'string') return null;
+  return saved;
+}
+
+function restoreDraft(saved) {
+  rows = [];
+  archive = new Map();
+  activeId = undefined;
+  pinned = false;
+  ui.requirements.value = saved.requirements;
+  ui.resume.value = saved.resume;
+  updateFromSources();
+  const available = new Set(passages.map(passage => passage.quote));
+  const savedRows = Array.isArray(saved.rows) ? saved.rows : [];
+  rows.forEach((row, index) => {
+    if (savedRows[index]?.key !== row.key) return;
+    Object.assign(row, restoredRow(savedRows[index]));
+    if (row.attachment !== undefined && !available.has(row.attachment)) {
+      row.attachment = undefined;
+      row.review = 'passage';
+    }
+  });
+  for (const item of Array.isArray(saved.archive) ? saved.archive.slice(0, 200) : []) {
+    if (typeof item?.key !== 'string' || typeof item.quote !== 'string') continue;
+    const row = { ...restoredRow(item), id: ++serial, key: item.key, quote: item.quote,
+      source: asText(item.source) || item.quote, ambiguous: item.ambiguous === true };
+    archive.set(row.id, row);
+  }
+  const chosen = rows[saved.active];
+  if (Number.isInteger(saved.active) && chosen) {
+    activeId = chosen.id;
+    pinned = true;
+  }
+  renderWorkbench();
+  if (!ui.packet.hidden) renderPacket();
+}
+
+function loadDraft() {
+  let saved = null;
+  try {
+    savedDraft = localStorage.getItem(draftKey);
+    saved = readDraft(savedDraft);
+  } catch {
+    showDraftStatus('Your saved prep could not be read in this browser.');
+  }
+  if (saved) restoreDraft(saved);
+  else resetDraft(sample);
+  cancelSave();
+}
+
+window.addEventListener('storage', event => {
+  if (event.storageArea !== localStorage || (event.key !== draftKey && event.key !== null)) return;
+  let saved = null;
+  try {
+    savedDraft = localStorage.getItem(draftKey);
+    saved = readDraft(savedDraft);
+  } catch {
+    return;
+  }
+  // Keep this tab on the requirement it was showing; only the content syncs.
+  const localActive = rows.findIndex(row => row.id === activeId);
+  const wasPinned = pinned;
+  cancelSave();
+  if (saved) restoreDraft(saved);
+  else resetDraft(sample);
+  cancelSave();
+  if (saved && wasPinned && rows[localActive]) {
+    activeId = rows[localActive].id;
+    renderWorkbench();
+  }
+  announce('Your prep was updated in another tab.');
+});
+window.addEventListener('pagehide', flushSave);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') flushSave();
+});
+
 function resetDraft(source) {
   rows = [];
   archive = new Map();
@@ -604,10 +785,10 @@ function requestReset(source) {
 }
 
 for (const view of ['workbench', 'sources', 'packet']) {
-  ui[view + '-tab'].addEventListener('click', () => showView(view, true));
+  ui[view + '-tab'].addEventListener('click', () => openView(view, true));
 }
-ui.review.addEventListener('click', () => showView('workbench', true));
-ui['empty-sources'].addEventListener('click', () => showView('sources', true));
+ui.review.addEventListener('click', () => openView('workbench', true));
+ui['empty-sources'].addEventListener('click', () => openView('sources', true));
 ui.requirements.addEventListener('input', updateFromSources);
 ui.resume.addEventListener('input', updateFromSources);
 ui.next.addEventListener('click', () => {
@@ -623,6 +804,7 @@ ui.gap.addEventListener('click', () => {
   row.gap = !row.gap;
   pinned = true;
   renderWorkbench();
+  scheduleSave();
   announce(row.gap ? 'Requirement marked as a gap.' : 'Requirement reopened.');
 });
 ui.skip.addEventListener('click', () => {
@@ -631,6 +813,7 @@ ui.skip.addEventListener('click', () => {
   row.skipped = !row.skipped;
   pinned = true;
   renderWorkbench();
+  scheduleSave();
   announce(row.skipped ? 'Line skipped. You can return it to the queue.' : 'Line returned to the queue.');
 });
 ui.notes.addEventListener('input', () => {
@@ -640,12 +823,14 @@ ui.notes.addEventListener('input', () => {
   pinned = true;
   showStatus(row);
   renderQueue();
+  scheduleSave();
 });
 ui['gap-next'].addEventListener('input', () => {
   const row = currentRow();
   if (!row) return;
   row.nextStep = ui['gap-next'].value;
   pinned = true;
+  scheduleSave();
 });
 ui['load-example'].addEventListener('click', () => requestReset(sample));
 ui.clear.addEventListener('click', () => requestReset({ requirements: '', resume: '' }));
@@ -653,11 +838,13 @@ ui['cancel-discard'].addEventListener('click', () => ui['discard-dialog'].close(
 ui['confirm-discard'].addEventListener('click', () => {
   ui['discard-dialog'].close();
   resetDraft(pendingReset);
-  showView(pendingReset === sample ? 'workbench' : 'sources', true);
+  writeDraft();
+  openView(pendingReset === sample ? 'workbench' : 'sources', true);
   announce(pendingReset === sample ? 'Sample reloaded.' : 'Draft discarded.');
 });
 ui.download.addEventListener('click', download);
 ui.print.addEventListener('click', () => window.print());
 window.addEventListener('beforeprint', renderPacket);
 
-resetDraft(sample);
+window.SkillBridgeInterview.isSample = isPristineSample;
+loadDraft();

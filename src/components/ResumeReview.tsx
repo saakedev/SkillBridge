@@ -152,7 +152,7 @@ export function ResumeReview() {
               <Upload className="w-12 h-12 mx-auto mb-4 text-muted-foreground" />
               <h3 className="text-lg font-semibold mb-2">Upload Your Resume</h3>
               <p className="text-sm text-muted-foreground mb-6">
-                Get AI-powered feedback and improvement suggestions
+                Upload a plain-text (.txt) copy to check it against a published rubric
               </p>
               <div className="relative">
                 <input
@@ -184,7 +184,7 @@ export function ResumeReview() {
                   <div>
                     <h3 className="text-lg">Overall Score</h3>
                     <p className="text-sm text-muted-foreground">
-                      Based on AI analysis of your resume
+                      Scored by a fixed, published rubric
                     </p>
                   </div>
                   <div className={`text-3xl font-bold ${getScoreColor(resumeScore.overall)}`}>
@@ -221,10 +221,10 @@ export function ResumeReview() {
                 </div>
               )}
 
-              {/* AI Suggestions */}
+              {/* Rubric suggestions */}
               {suggestions.length > 0 && (
                 <div>
-                  <h4 className="text-sm mb-3">AI Recommendations</h4>
+                  <h4 className="text-sm mb-3">What to improve</h4>
                   <div className="space-y-3">
                     {suggestions.map((suggestion, index) => (
                       <div key={index} className={`p-3 rounded-lg border-l-4 ${

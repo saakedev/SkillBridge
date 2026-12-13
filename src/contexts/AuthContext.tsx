@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, ReactNode } from 'react';
 import { offlineSupport } from '../utils/offlineSupport';
+import { API_BASE_URL } from '../config/env';
 
 interface User {
   id: string;
@@ -52,7 +53,7 @@ interface AuthContextType {
   isAuthenticated: boolean;
   isLoading: boolean;
   hasCompletedOnboarding: boolean;
-  login: (token: string, refreshToken: string) => Promise<void>;
+  login: (token: string) => Promise<void>;
   logout: () => Promise<void>;
   updateProfile: (data: Partial<Profile>) => Promise<void>;
   updateProgress: (roadmapId: string, completedSteps: string[]) => Promise<void>;
@@ -63,7 +64,6 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-const API_BASE_URL = process.env.REACT_APP_API_URL || 'https://skillbridge-career-dev.web.app';
 
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
@@ -72,13 +72,12 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   // Token management
   const getAccessToken = () => localStorage.getItem('accessToken');
-  const getRefreshToken = () => localStorage.getItem('refreshToken');
-  const setTokens = (accessToken: string, refreshToken: string) => {
+  const setTokens = (accessToken: string) => {
     localStorage.setItem('accessToken', accessToken);
-    localStorage.setItem('refreshToken', refreshToken);
   };
   const clearTokens = () => {
     localStorage.removeItem('accessToken');
+    // Remove the token left by older versions of the app.
     localStorage.removeItem('refreshToken');
   };
 
@@ -198,25 +197,25 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   }, []);
 
   // Login function - ATOMIC SESSION MANAGEMENT
-  const login = async (accessToken: string, refreshTokenValue: string): Promise<void> => {
+  const login = async (accessToken: string): Promise<void> => {
     console.log('🔐 LOGIN: Starting atomic session initialization');
     
     try {
       // Validate token format before storing
-      if (!accessToken || !refreshTokenValue) {
-        throw new Error('Missing authentication tokens');
+      if (!accessToken) {
+        throw new Error('Missing authentication token');
       }
-      
-      if (!accessToken.startsWith('github_') || !refreshTokenValue.startsWith('refresh_')) {
+
+      // The API verifies the signature; here we only check the shape.
+      if (!accessToken.startsWith('sb1.')) {
         throw new Error('Invalid token format');
       }
 
-      console.log('🔐 LOGIN: Tokens validated, storing in localStorage');
-      setTokens(accessToken, refreshTokenValue);
-      
-      // CRITICAL: Initialize userDataIsolation session IMMEDIATELY
+      setTokens(accessToken);
+
+      // Initialize the userDataIsolation session immediately
       const { userDataIsolation } = await import('../utils/userDataIsolation');
-      const sessionInitialized = userDataIsolation.initializeSession(accessToken, refreshTokenValue);
+      const sessionInitialized = userDataIsolation.initializeSession(accessToken);
       
       if (!sessionInitialized) {
         console.error('❌ LOGIN: Failed to initialize userDataIsolation session');
@@ -351,11 +350,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       if (!currentSession) {
         console.error('❌ REFRESH: No valid userDataIsolation session found');
         const accessToken = getAccessToken();
-        const refreshToken = getRefreshToken();
-        
-        if (accessToken && refreshToken) {
+
+        if (accessToken) {
           console.log('🔄 REFRESH: Reinitializing userDataIsolation session');
-          const sessionInitialized = userDataIsolation.initializeSession(accessToken, refreshToken);
+          const sessionInitialized = userDataIsolation.initializeSession(accessToken);
           if (!sessionInitialized) {
             throw new Error('Failed to reinitialize secure session');
           }
@@ -445,9 +443,15 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   useEffect(() => {
     const initializeAuth = async () => {
       const accessToken = getAccessToken();
-      const refreshTokenValue = getRefreshToken();
 
-      if (accessToken && refreshTokenValue) {
+      if (accessToken) {
+        // Restore the userDataIsolation session after a page reload.
+        const { userDataIsolation } = await import('../utils/userDataIsolation');
+        if (!userDataIsolation.initializeSession(accessToken)) {
+          clearTokens();
+          setIsLoading(false);
+          return;
+        }
         const { user: userData, profile: profileData } = await fetchUserAndProfile();
         if (userData) {
           setUser(userData);

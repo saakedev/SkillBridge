@@ -14,6 +14,7 @@
   let memoryOnly = false;
   let storageMessage = '';
   let pending;
+  let proofPending;
   const pendingWrites = new Set();
 
   function readStore() {
@@ -54,7 +55,10 @@
     state = decode(raw);
     generation = epoch;
     savedText = raw;
-    if (didClear || previous?.username !== state.profile?.username) pending = undefined;
+    if (didClear || previous?.username !== state.profile?.username) {
+      pending = undefined;
+      proofPending = undefined;
+    }
     if (didClear) storageMessage = 'Saved career data cleared.';
     if (didClear || JSON.stringify(previous) !== JSON.stringify(state.profile)) fillForm();
     printDocument.replaceChildren();
@@ -123,6 +127,7 @@
       } catch {
         state = blank();
         pending = undefined;
+        proofPending = undefined;
         fillForm();
         printDocument.replaceChildren();
         storageMessage = 'This browser blocked access to saved career data.';
@@ -219,33 +224,179 @@
     interview: ['Interview prep', 'Find a real example for each requirement. Then practice telling the story.'],
   };
 
+  // Each view has its own fragment route (#/plan, #/portfolio, #/interview,
+  // #/interview/job, #/interview/packet) so it can be linked, reloaded and
+  // reached with the browser's back and forward buttons. Fragments survive the
+  // legacy saake.dev 307 and need no server rewrites.
+  const routes = { plan: 'career', portfolio: 'showcase', interview: 'interview' };
+  const routePaths = { career: '#/plan', showcase: '#/portfolio', interview: '#/interview' };
+  const interviewPaths = { workbench: '', sources: '/job', packet: '/packet' };
+  const interviewTabs = { '': 'workbench', job: 'sources', packet: 'packet' };
+  let activeWorkspace;
+  let interviewTab = 'workbench';
+
+  function parseRoute(hash) {
+    if (hash === '' || hash === '#' || hash === '#/') return { workspace: 'career' };
+    const match = /^#\/(plan|portfolio|interview)(?:\/(job|packet))?\/?$/.exec(hash);
+    if (!match || (match[2] && match[1] !== 'interview')) return null;
+    return { workspace: routes[match[1]], tab: match[1] === 'interview' ? interviewTabs[match[2] ?? ''] : undefined };
+  }
+
+  function routeFor(workspace) {
+    return routePaths[workspace] + (workspace === 'interview' ? interviewPaths[interviewTab] : '');
+  }
+
+  function showWorkspace(active, focus = false) {
+    activeWorkspace = active;
+    for (const name of Object.keys(views)) {
+      byId(name).hidden = active !== name;
+      document.querySelector('button[data-workspace="' + name + '"]').setAttribute('aria-pressed', String(active === name));
+    }
+    byId('interview-nav').hidden = active !== 'interview';
+    document.body.dataset.workspace = active;
+    byId('workspace-heading').textContent = views[active][0];
+    byId('workspace-description').textContent = views[active][1];
+    byId('workspace-privacy').textContent = 'Saved on this device';
+    document.title = views[active][0] + ' · SkillBridge';
+    if (active === 'interview') window.SkillBridgeInterview?.showView(interviewTab, focus);
+    else if (focus) byId('workspace-heading').focus();
+  }
+
+  function navigate(workspace, tab) {
+    if (tab) interviewTab = tab;
+    const path = routeFor(workspace);
+    if (location.hash !== path) history.pushState(null, '', path);
+  }
+
+  window.SkillBridgeRouter = {
+    // Called by the interview workspace when its own tabs change.
+    interviewView(tab) {
+      if (!Object.hasOwn(interviewPaths, tab)) return;
+      interviewTab = tab;
+      if (activeWorkspace === 'interview') navigate('interview');
+    },
+    path: routeFor,
+  };
+
+  function followLocation() {
+    const route = parseRoute(location.hash);
+    if (!route) return;
+    const tabChanged = route.tab && route.tab !== interviewTab;
+    if (route.workspace === activeWorkspace && !tabChanged) return;
+    if (route.tab) interviewTab = route.tab;
+    showWorkspace(route.workspace, true);
+  }
+  window.addEventListener('popstate', followLocation);
+  window.addEventListener('hashchange', followLocation);
+
   for (const button of document.querySelectorAll('[data-workspace]')) {
     button.addEventListener('click', () => {
       const active = button.dataset.workspace;
-      for (const name of Object.keys(views)) {
-        byId(name).hidden = active !== name;
-        document.querySelector('button[data-workspace="' + name + '"]').setAttribute('aria-pressed', String(active === name));
-      }
-      byId('interview-nav').hidden = active !== 'interview';
-      document.body.dataset.workspace = active;
-      byId('workspace-heading').textContent = views[active][0];
-      byId('workspace-description').textContent = views[active][1];
-      byId('workspace-privacy').textContent = active === 'interview' ? 'Local to this tab' : 'Saved on this device';
+      navigate(active);
+      showWorkspace(active);
     });
   }
+
+  // In-page links (skip link, "View résumé", "Rehearse") move focus without
+  // replacing the view's route in the address bar.
+  document.addEventListener('click', event => {
+    const anchor = event.target.closest?.('a[href^="#"]');
+    const href = anchor?.getAttribute('href');
+    if (!href || href.startsWith('#/') || event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    let target;
+    try {
+      target = document.getElementById(decodeURIComponent(href.slice(1)));
+    } catch {
+      return;
+    }
+    if (!target) return;
+    event.preventDefault();
+    if (!target.hasAttribute('tabindex')) target.tabIndex = -1;
+    target.scrollIntoView({ block: 'start' });
+    target.focus({ preventScroll: true });
+  });
 
   function planKey(profile = state.profile) {
     const { role, username } = profile;
     return role + ':' + username;
   }
 
+  // Proof-check results saved with the evidence snapshot, if any.
+  function proofState() {
+    const proof = snapshot() && evidenceState()?.proof;
+    if (!proof || typeof proof.checkedAt !== 'string' || !Number.isFinite(Date.parse(proof.checkedAt)) ||
+        !proof.repos || typeof proof.repos !== 'object') return null;
+    const current = new Set(snapshot().repos.map(repo => repo.name));
+    const repos = Object.fromEntries(Object.entries(proof.repos).filter(([name, facts]) =>
+      current.has(name) && facts && typeof facts === 'object'));
+    return { ...proof, repos, message: typeof proof.message === 'string' ? proof.message : '' };
+  }
+
+  // Secondary languages from a proof check also count as a signal.
+  function skillSignal(repo, key, proof = proofState()) {
+    const direct = evidenceFor(repo, key);
+    if (direct) return direct;
+    const facts = proof?.repos[repo.name];
+    if (!facts) return '';
+    const languages = facts.languages ?? {};
+    const name = Object.keys(languages).find(language => careerSkills[key][1].includes(language.toLowerCase()));
+    if (name) return 'GitHub languages · ' + name;
+    const signals = proofSignals(key, facts);
+    return signals.length && signals.every(signal => signal.found) ? 'Proof check · all signals found' : '';
+  }
+
   function assessment() {
     const result = snapshot();
     const repos = result?.repos ?? [];
+    const proof = proofState();
     return careerRoles[state.profile.role].skills.map(key => ({
       key,
-      matches: repos.map(repo => ({ repo, signal: evidenceFor(repo, key) })).filter(match => match.signal),
+      matches: repos.map(repo => ({ repo, signal: skillSignal(repo, key, proof) })).filter(match => match.signal),
     }));
+  }
+
+  function proofLink(username, repo, signal, facts) {
+    const base = 'https://github.com/' + username + '/' + encodeURIComponent(repo);
+    const encodePath = value => value.split('/').map(encodeURIComponent).join('/');
+    if (signal.kind === 'file') {
+      return link(signal.detail, base + (signal.type === 'dir' ? '/tree/HEAD/' : '/blob/HEAD/') + encodePath(signal.path));
+    }
+    if (signal.kind === 'readme' && facts.readmePath) {
+      return link('README mentions “' + signal.detail + '”', base + '/blob/HEAD/' + encodePath(facts.readmePath));
+    }
+    if (signal.kind === 'language') return link('Languages · ' + signal.detail, base);
+    return document.createTextNode(signal.detail ?? '');
+  }
+
+  function proofSummary(result, proof) {
+    const checked = Object.keys(proof.repos).length;
+    if (!result || result.status === 'none') {
+      return 'Proof check · no signals in the ' + checked + (checked === 1 ? ' checked repository' : ' checked repositories');
+    }
+    const pushed = result.facts.pushedAt ? ' (last push ' + result.facts.pushedAt.slice(0, 10) + ')' : '';
+    return 'Proof check · ' + (result.status === 'met' ? 'all ' + result.total + ' signals'
+      : result.found + ' of ' + result.total + ' signals') + ' in ' + result.repo + pushed;
+  }
+
+  function proofBlock(key, username) {
+    const proof = proofState();
+    if (!proof) return null;
+    const result = proofFor(key, proof.repos);
+    const box = make('div');
+    box.className = 'proof-check';
+    box.dataset.status = result?.status ?? 'none';
+    box.append(make('p', proofSummary(result, proof)));
+    const list = make('ul');
+    const signals = result?.signals ?? (proofChecks[key] ?? []).map(([label]) => ({ label, found: false }));
+    for (const signal of signals) {
+      const row = make('li', (signal.found ? 'Found · ' : 'Missing · ') + signal.label);
+      row.dataset.found = String(signal.found);
+      if (signal.found) row.append(' · ', proofLink(username, result.repo, signal, result.facts));
+      list.append(row);
+    }
+    box.append(list);
+    return box;
   }
 
   function updateProgress() {
@@ -304,7 +455,8 @@
       }
       context.append(task);
       row.append(make('h3', (matches.length ? 'Strengthen ' : 'Build evidence for ') + name),
-        meta, context, make('p', 'Done when you can show this. ' + check), link(resourceLabel, resource),
+        meta, context, make('p', 'Done when you can show this. ' + check), ...[proofBlock(key, username)].filter(Boolean),
+        link(resourceLabel, resource),
         action('Mark ' + name + ' milestone complete', (state.progress[planId] ?? []).includes(key), async checked => {
           const written = await save(current => {
             if (!current.profile || planKey(current.profile) !== planId) return false;
@@ -362,6 +514,15 @@
     ].filter(Boolean);
   }
 
+  function proofLine(key) {
+    const proof = proofState();
+    if (!proof) return '';
+    const result = proofFor(key, proof.repos);
+    const found = result?.signals.filter(signal => signal.found).map(signal => signal.label) ?? [];
+    return proofSummary(result, proof) + (found.length ? ' · found: ' + found.join('; ') : '') +
+      ' · automated check of public files, README and languages';
+  }
+
   function exportEntries(type) {
     if (!state.profile) return null;
     const { role, username, goal, hours } = state.profile;
@@ -381,7 +542,8 @@
             (state.progress[id] ?? []).includes(key) ? 'Complete (self-reported)' : 'Open',
             ...matches.map(({ repo, signal }) => 'Evidence · ' + repoLink(username, repo) + ' (' + signal + ')'),
             !matches.length && (result ? 'No signal observed in the imported sample' : 'Public evidence unavailable'),
-            task, check, resource + ' · ' + resourceUrl,
+            task, check, proofLine(key),
+            resource + ' · ' + resourceUrl,
             state.nextSteps[id]?.[key]?.trim() && 'My next step · ' + state.nextSteps[id][key].trim(),
           ].filter(Boolean) };
         }),
@@ -517,6 +679,7 @@
       byId('plan-goal').textContent = '';
     }
     renderRefresh();
+    renderProofControls();
     renderShowcase();
     publishPortfolioChange();
   }
@@ -540,6 +703,7 @@
     };
     if (await save(current => { current.profile = profile; })) {
       if (pending?.username !== username) pending = undefined;
+      if (proofPending?.username !== username) proofPending = undefined;
       fillForm();
       render();
       form.dispatchEvent(new Event('skillbridge:plan-saved'));
@@ -583,6 +747,7 @@
           if (cached) result = { ...cached, status: 'cached', message: result.message, verifiedAt: previous.verifiedAt };
         }
       }
+      if (result.status !== 'not-found' && previous?.proof) result.proof = previous.proof;
       current.evidence[username] = { ...result, startedAt };
     }, epoch);
     if (pending === request) {
@@ -592,6 +757,87 @@
   }
 
   byId('refresh-evidence').addEventListener('click', refreshEvidence);
+
+  function renderProofControls() {
+    const result = snapshot();
+    const proof = proofState();
+    const ready = Boolean(state.profile && result?.repos.length);
+    byId('proof-actions').hidden = !ready;
+    byId('check-proof').disabled = !ready || Boolean(proofPending) || Boolean(pending);
+    if (!ready) {
+      byId('proof-status').textContent = '';
+      return;
+    }
+    if (proofPending) {
+      byId('proof-status').textContent = 'Checking README, files and languages in your top repositories…';
+      return;
+    }
+    if (!proof) {
+      byId('proof-status').textContent = '';
+      return;
+    }
+    const skills = careerRoles[state.profile.role].skills;
+    const met = skills.filter(key => proofFor(key, proof.repos)?.status === 'met').length;
+    const checked = Object.keys(proof.repos).length;
+    const reset = proof.resetAt && Number.isFinite(Date.parse(proof.resetAt))
+      ? ' Try again after ' + new Date(proof.resetAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + '.' : '';
+    byId('proof-status').textContent = [
+      proof.message && proof.message + reset,
+      'Checked ' + checked + (checked === 1 ? ' repository' : ' repositories') + ' · ' + met + ' of ' + skills.length +
+        ' proof criteria fully met · retrieved ' + proof.checkedAt.slice(0, 10) + ' (UTC).',
+    ].filter(Boolean).join(' ');
+  }
+
+  async function checkProof() {
+    syncStore();
+    const result = snapshot();
+    const username = state.profile?.username;
+    if (!username || !result?.repos.length || proofPending || pending) return;
+    const epoch = generation;
+    const request = { username };
+    proofPending = request;
+    renderProofControls();
+    const previous = proofState()?.repos ?? {};
+    const facts = {};
+    let message = '';
+    let resetAt = '';
+    for (const repo of rankedRepos(result).slice(0, proofRepoLimit)) {
+      const cached = previous[repo.name];
+      if (cached && repo.pushedAt && cached.pushedAt === repo.pushedAt) {
+        facts[repo.name] = cached;
+        continue;
+      }
+      try {
+        const { remaining, ...kept } = await fetchRepositoryFacts(username, repo);
+        facts[repo.name] = kept;
+        if (remaining <= 3) {
+          message = 'Stopped early to stay within GitHub’s public rate limit.';
+          break;
+        }
+      } catch (error) {
+        if (cached) facts[repo.name] = cached;
+        if (error instanceof GitHubLimitError) {
+          message = 'GitHub’s public rate limit was reached, so some repositories were not checked.';
+          resetAt = error.resetAt;
+        } else {
+          message = error instanceof SyntaxError ? 'GitHub returned an unexpected response. Try again later.' : error.message;
+        }
+        break;
+      }
+    }
+    if (proofPending !== request) return;
+    await save(current => {
+      if (proofPending !== request || current.profile?.username !== username) return false;
+      const entry = evidenceState(current, username);
+      if (!entry || !Array.isArray(entry.repos)) return false;
+      entry.proof = { checkedAt: new Date().toISOString(), repos: facts, message, resetAt };
+    }, epoch);
+    if (proofPending === request) {
+      proofPending = undefined;
+      render();
+    }
+  }
+  byId('check-proof').addEventListener('click', checkProof);
   byId('open-example').addEventListener('click', () => {
     if (state.profile) return;
     byId('target-role').value = 'frontend';
@@ -675,6 +921,8 @@
     userField.value = state.profile.username;
   }
   fillForm();
-  document.body.dataset.workspace = 'career';
+  const initialRoute = parseRoute(location.hash);
+  if (initialRoute?.tab) interviewTab = initialRoute.tab;
+  showWorkspace(initialRoute?.workspace ?? 'career');
   render();
 })();

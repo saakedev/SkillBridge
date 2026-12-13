@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; base-uri 'none'; object-src 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#0c2524" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0e2725" media="(prefers-color-scheme: dark)">
+  <meta name="description" content="What SkillBridge stores, what it sends to GitHub, and how to remove it.">
+  <title>Privacy · SkillBridge</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20rx='6'%20fill='%23133230'/%3E%3Cpath%20d='M8%2023V9h7v14m3-7h6v7'%20fill='none'%20stroke='%23d9f78d'%20stroke-width='2.5'%20stroke-linejoin='round'/%3E%3C/svg%3E">
+  <script src="./theme.js"></script>
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./site.css">
+</head>
+<body class="site-page">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="masthead">
+    <div class="wrap">
+      <div class="topline">
+        <div class="identity">
+          <a href="./landing.html">About</a>
+          <span class="brand">SkillBridge</span>
+        </div>
+        <div class="topline-end">
+          <a class="site-nav-link" href="./index.html">Open the workspace</a>
+          <button type="button" class="theme-toggle" data-theme-toggle aria-label="Colour theme: System. Change theme"><span class="theme-icon" aria-hidden="true"></span><span data-theme-label>System</span></button>
+        </div>
+      </div>
+      <div class="site-hero site-hero-compact">
+        <p class="site-kicker">Last updated 13 December 2026</p>
+        <h1>Privacy</h1>
+        <p class="site-lede">SkillBridge runs in your browser. It has no accounts, no database, no analytics and no cookies. This page describes exactly what the code stores and sends.</p>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="wrap site-main site-prose" tabindex="-1">
+    <section aria-labelledby="stored-title">
+      <h2 id="stored-title">What is saved in your browser</h2>
+      <p>The career plan is saved with your browser’s <code>localStorage</code>, on this device only, under keys that start with <code>skillbridge-career</code>. It holds:</p>
+      <ul>
+        <li>the target role, weekly hours, optional career goal and optional GitHub username you enter;</li>
+        <li>the repository evidence from your last GitHub refresh: repository names, primary languages, topics, last push dates and when they were retrieved;</li>
+        <li>if you run a proof check, for up to five repositories: their top-level file and folder names, language breakdown and README text (cut to 30,000 characters), so results survive a reload;</li>
+        <li>which milestones you ticked, the next steps you wrote, and which repositories you chose for your portfolio.</li>
+      </ul>
+      <p>If you pick Light or Dark with the theme button, that choice is saved under <code>skillbridge-theme</code>. Choosing System removes it.</p>
+      <p>The interview workspace saves the job posting, résumé excerpts, attached passages, answer notes and gap next steps you enter under <code>skillbridge-interview-v1</code>, so a reload or a later visit continues where you left off.</p>
+      <p>Nothing you type is sent to SkillBridge or to anyone else. There is no SkillBridge server that receives it.</p>
+      <p>When you import a résumé file in Interview prep, the PDF or Word file is read by code in this page (PDF text with a copy of pdf.js served from this site). The file is not uploaded anywhere; only the extracted text is placed in the Résumé excerpts field and saved with the interview draft.</p>
+    </section>
+
+    <section aria-labelledby="github-title">
+      <h2 id="github-title">What is sent to GitHub</h2>
+      <p>The app talks to one outside service, GitHub’s public REST API at <code>api.github.com</code>, and only in these cases:</p>
+      <ul>
+        <li><strong>When you refresh GitHub evidence</strong> (or open the MDN example), your browser requests the public repository list for that username. The request carries the username and nothing else from your plan.</li>
+        <li><strong>When you choose Check proof in repositories</strong>, your browser requests, for up to five of the listed public repositories, the top-level file list, the README and the language breakdown (three requests each, at most 15). Repositories that have not been pushed to since the last check are not requested again.</li>
+        <li><strong>When someone opens a shared portfolio link</strong>, their browser requests each listed public repository and its language breakdown from GitHub.</li>
+      </ul>
+      <p>These requests are sent without cookies or GitHub sign-in and without a referrer. GitHub receives them like any other visit, including your IP address, under <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" rel="noopener noreferrer">GitHub’s privacy statement</a>. Unauthenticated requests are limited by GitHub to 60 an hour per IP address; the app tells you when that limit is reached.</p>
+    </section>
+
+    <section aria-labelledby="share-title">
+      <h2 id="share-title">Shared portfolio links</h2>
+      <p>A portfolio link contains only the public addresses of the repositories you selected, in the part of the URL after <code>#</code>. Browsers do not send that part to the web server. It does not contain your goal, notes, progress or username beyond what is in the repository addresses. Anyone who has the link can open it, and a link you have shared cannot be withdrawn; remove or rename a repository on GitHub if you need its card to stop loading.</p>
+    </section>
+
+    <section aria-labelledby="host-title">
+      <h2 id="host-title">Hosting</h2>
+      <p>The pages are static files. The service that hosts them may keep standard request logs (such as IP address, time and the page requested), as any web host does. SkillBridge itself adds no tracking, analytics or third-party scripts; its content security policy only allows connections to GitHub’s API.</p>
+    </section>
+
+    <section aria-labelledby="remove-title">
+      <h2 id="remove-title">Removing your data</h2>
+      <p>In the workspace, <strong>Clear saved career data</strong> deletes the plan, evidence and progress from this browser, in every open tab. In Interview prep, <strong>Start blank</strong> or <strong>Reload sample</strong> under Job &amp; résumé erases the saved interview draft. Clearing this site’s data in your browser settings removes everything, including the theme choice.</p>
+    </section>
+
+    <section aria-labelledby="contact-title">
+      <h2 id="contact-title">Questions</h2>
+      <p>SkillBridge is a project by <a href="https://saake.dev/" rel="noopener noreferrer">saake.dev</a>. Its source code is public, so every statement here can be checked in <a href="https://github.com/saakedev/SkillBridge" rel="noopener noreferrer">the repository</a>, where you can also open an issue.</p>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <span class="brand-mark">SkillBridge</span>
+      <nav aria-label="About SkillBridge">
+        <a href="./landing.html">About</a>
+        <a href="./index.html">Workspace</a>
+        <a href="./terms.html">Terms</a>
+        <a href="https://github.com/saakedev/SkillBridge" rel="noopener noreferrer">Source on GitHub</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

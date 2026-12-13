@@ -15,8 +15,12 @@ const assets = new Map(['/', prefix].flatMap(base => [
   [base + 'career.js', ['career.js', 'text/javascript']],
   [base + 'career-data.js', ['career-data.js', 'text/javascript']],
   [base + 'portfolio-share.js', ['portfolio-share.js', 'text/javascript']],
+  [base + 'theme.js', ['theme.js', 'text/javascript']],
   [base + 'portfolio-share.css', ['portfolio-share.css', 'text/css']],
   [base + 'portfolio.html', ['portfolio.html', 'text/html']],
+  [base + 'resume-import.js', ['resume-import.js', 'text/javascript']],
+  [base + 'vendor/pdfjs/pdf.min.mjs', ['vendor/pdfjs/pdf.min.mjs', 'text/javascript']],
+  [base + 'vendor/pdfjs/pdf.worker.min.mjs', ['vendor/pdfjs/pdf.worker.min.mjs', 'text/javascript']],
 ]));
 
 async function serve() {
@@ -577,7 +581,7 @@ function registerTests() {
     assert.deepEqual(await page.locator('#candidates mark').allTextContents(), ['SQL', 'sQl']);
   });
 
-  scenario('reset is deliberate, blank input recovers, and reload discards memory', async page => {
+  scenario('reset is deliberate, blank input recovers, and reload keeps the saved draft until reset', async page => {
     await notes(page).fill('Only in this tab');
     await showSources(page);
     await page.getByRole('button', { name: 'Start blank' }).click();
@@ -593,6 +597,14 @@ function registerTests() {
     assert.equal(await page.locator('#queue-list button').count(), 0);
     await requirements(page).fill('Synthetic private draft');
     assert.equal(await active(page).innerText(), 'Synthetic private draft');
+    await page.reload();
+    await page.getByRole('button', { name: 'Interview prep', exact: true }).click();
+    assert.equal(await active(page).innerText(), 'Synthetic private draft');
+    assert.equal(await notes(page).inputValue(), '');
+    await showSources(page);
+    await page.getByRole('button', { name: 'Reload sample' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Discard draft' }).click();
+    assert.equal(await active(page).innerText(), 'SQL reporting');
     await page.reload();
     await page.getByRole('button', { name: 'Interview prep', exact: true }).click();
     assert.equal(await active(page).innerText(), 'SQL reporting');
@@ -615,6 +627,33 @@ function registerTests() {
     assert.match(await download(page), /Retry this answer/);
     assert.equal(await page.getByRole('alert').isVisible(), false);
   });
+
+  scenario('theme toggle cycles system, light and dark and saves only an explicit choice', async page => {
+    const toggle = page.getByRole('button', { name: /^Colour theme/ });
+    const theme = () => page.evaluate(() => document.documentElement.dataset.theme ?? 'system');
+    const saved = () => page.evaluate(() => localStorage.getItem('skillbridge-theme'));
+    const canvas = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    assert.equal(await theme(), 'system');
+    assert.equal(await canvas(), 'rgb(229, 235, 229)');
+    await toggle.click();
+    assert.equal(await theme(), 'light');
+    await toggle.click();
+    assert.equal(await theme(), 'dark');
+    assert.equal(await saved(), 'dark');
+    assert.equal(await canvas(), 'rgb(10, 19, 18)');
+    await page.reload();
+    assert.equal(await theme(), 'dark');
+    assert.match(await toggle.innerText(), /Dark/);
+    await toggle.click();
+    assert.equal(await theme(), 'system');
+    assert.equal(await saved(), null);
+    assert.equal(await canvas(), 'rgb(229, 235, 229)');
+  }, { colorScheme: 'light' }, true);
+
+  scenario('dark system preference switches the workspace palette', async page => {
+    assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(10, 19, 18)');
+    assert.equal(await page.evaluate(() => localStorage.length), 0);
+  }, { colorScheme: 'dark' }, true);
 
   scenario('direct root, legacy assets, narrow layout and slower motion', async page => {
     assert.equal(await page.getByRole('link', { name: 'Back to Lab' }).getAttribute('href'), 'https://saake.dev/lab/');

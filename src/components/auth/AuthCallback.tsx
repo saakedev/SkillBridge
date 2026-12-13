@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { DebugInfo } from '../debug/DebugInfo';
+import { API_BASE_URL } from '../../config/env';
 
 export const AuthCallback: React.FC = () => {
   const [searchParams] = useSearchParams();
@@ -12,6 +13,12 @@ export const AuthCallback: React.FC = () => {
   const [errorMessage, setErrorMessage] = useState<string>('');
   const [isProcessing, setIsProcessing] = useState(false);
   const [userType, setUserType] = useState<'new' | 'returning' | null>(null);
+  // The API puts the session token in the URL fragment, which browsers never
+  // send to servers. Read it once on mount; the effect removes it from the
+  // address bar and history.
+  const [token] = useState<string | null>(() =>
+    new URLSearchParams(window.location.hash.replace(/^#/, '')).get('token')
+  );
 
   useEffect(() => {
     // Prevent multiple executions and ensure single navigation
@@ -28,15 +35,10 @@ export const AuthCallback: React.FC = () => {
       setIsProcessing(true);
       
       try {
-        const token = searchParams.get('token');
-        const refreshToken = searchParams.get('refresh');
         const error = searchParams.get('error');
-
-        console.log('🔄 CALLBACK: Extracted URL parameters', {
-          hasToken: !!token,
-          hasRefreshToken: !!refreshToken,
-          hasError: !!error
-        });
+        if (window.location.hash) {
+          window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+        }
 
         if (error) {
           console.error('❌ CALLBACK: OAuth error received:', error);
@@ -45,21 +47,18 @@ export const AuthCallback: React.FC = () => {
           return;
         }
 
-        if (!token || !refreshToken) {
-          console.error('❌ CALLBACK: Missing authentication tokens');
+        if (!token) {
           setStatus('error');
-          setErrorMessage('Missing authentication tokens');
+          setErrorMessage('Sign-in did not return a session. Please try again.');
           return;
         }
 
-        console.log('🔄 CALLBACK: Calling login function with tokens');
-        // Login with tokens - this will ATOMICALLY initialize session and fetch user data
-        await login(token, refreshToken);
+        // Store the session, then load the user and profile
+        await login(token);
         
         console.log('✅ CALLBACK: Login completed successfully, checking profile status');
         
         // Check if user has completed onboarding by making a direct API call
-        const API_BASE_URL = process.env.REACT_APP_API_URL || 'https://skillbridge-career-dev.web.app';
         const profileResponse = await fetch(`${API_BASE_URL}/profilesMe`, {
           headers: {
             'Authorization': `Bearer ${token}`,
@@ -111,7 +110,7 @@ export const AuthCallback: React.FC = () => {
     return () => {
       hasNavigated = true;
     };
-  }, [searchParams, login, navigate]);
+  }, [searchParams, token, login, navigate]);
 
   const getErrorMessage = (error: string): string => {
     switch (error) {
@@ -121,6 +120,8 @@ export const AuthCallback: React.FC = () => {
         return 'Server error occurred. Please try again later.';
       case 'access_denied':
         return 'Access denied. You need to authorize the application.';
+      case 'state_mismatch':
+        return 'The sign-in link expired or was opened in another browser. Please try again.';
       default:
         return 'An unexpected error occurred during authentication.';
     }
