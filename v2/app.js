@@ -745,10 +745,17 @@ window.addEventListener('storage', event => {
   } catch {
     return;
   }
+  // Keep this tab on the requirement it was showing; only the content syncs.
+  const localActive = rows.findIndex(row => row.id === activeId);
+  const wasPinned = pinned;
   cancelSave();
   if (saved) restoreDraft(saved);
   else resetDraft(sample);
   cancelSave();
+  if (saved && wasPinned && rows[localActive]) {
+    activeId = rows[localActive].id;
+    renderWorkbench();
+  }
   announce('Your prep was updated in another tab.');
 });
 window.addEventListener('pagehide', flushSave);
