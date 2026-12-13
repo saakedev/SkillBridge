@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
-import { API_BASE_URL } from '../../config/env';
+import { apiUrl } from '../../config/env';
 
 
 interface ProfileData {
@@ -11,14 +11,18 @@ interface ProfileData {
   targetRole: string;
   experienceLevel: 'beginner' | 'intermediate' | 'advanced' | 'expert';
   careerGoals: string[];
-  bio?: string;
-  location?: string;
-  website?: string;
-  linkedinUrl?: string;
 }
 
+// The profile API stores career goals as one string (careerGoal, max 500 chars).
+const toProfilePayload = (data: ProfileData) => ({
+  currentRole: data.currentRole.trim(),
+  targetRole: data.targetRole.trim(),
+  experienceLevel: data.experienceLevel,
+  careerGoal: data.careerGoals.join('; ').slice(0, 500),
+});
+
 export const ProfileSetup: React.FC = () => {
-  const { user } = useAuth();
+  const { user, refreshUserData } = useAuth();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [step, setStep] = useState(1);
@@ -26,12 +30,9 @@ export const ProfileSetup: React.FC = () => {
     currentRole: '',
     targetRole: '',
     experienceLevel: 'intermediate',
-    careerGoals: [],
-    bio: '',
-    location: '',
-    website: '',
-    linkedinUrl: ''
+    careerGoals: []
   });
+  const [error, setError] = useState('');
 
   const [newGoal, setNewGoal] = useState('');
 
@@ -61,26 +62,28 @@ export const ProfileSetup: React.FC = () => {
 
   const handleSubmit = async () => {
     setLoading(true);
+    setError('');
+    const headers = {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${localStorage.getItem('accessToken')}`
+    };
+    const body = JSON.stringify(toProfilePayload(profileData));
     try {
-      const response = await fetch(`${API_BASE_URL}/profiles`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('accessToken')}`
-        },
-        body: JSON.stringify(profileData)
-      });
-
-      if (response.ok) {
-        const updatedProfile = await response.json();
-        console.log('Profile updated successfully:', updatedProfile);
-        navigate('/dashboard');
-      } else {
-        throw new Error('Failed to update profile');
+      // Update the profile if it exists; otherwise create it.
+      let response = await fetch(apiUrl('/profilesMe'), { method: 'PUT', headers, body });
+      if (response.status === 404) {
+        response = await fetch(apiUrl('/profilesCreate'), { method: 'POST', headers, body });
       }
-    } catch (error) {
-      console.error('Profile setup error:', error);
-      alert('Failed to save profile. Please try again.');
+      if (!response.ok) {
+        const payload = await response.json().catch(() => null);
+        throw new Error(payload?.error || `The server answered ${response.status}.`);
+      }
+      await refreshUserData().catch(() => undefined);
+      navigate('/dashboard');
+    } catch (err) {
+      console.error('Profile setup error:', err);
+      const reason = err instanceof Error ? err.message : 'Unknown error.';
+      setError(`Your profile was not saved. ${reason} Please try again.`);
     } finally {
       setLoading(false);
     }
@@ -175,7 +178,7 @@ export const ProfileSetup: React.FC = () => {
 
           {step === 2 && (
             <div className="space-y-6">
-              <h3 className="text-lg font-semibold">Step 2: Career Goals & Additional Info</h3>
+              <h3 className="text-lg font-semibold">Step 2: Career Goals</h3>
               
               <div className="space-y-4">
                 <div>
@@ -216,61 +219,13 @@ export const ProfileSetup: React.FC = () => {
                     </div>
                   )}
                 </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Bio (Optional)
-                  </label>
-                  <textarea
-                    value={profileData.bio}
-                    onChange={(e) => handleInputChange('bio', e.target.value)}
-                    placeholder="Tell us about yourself, your interests, and what drives you..."
-                    rows={3}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                      Location (Optional)
-                    </label>
-                    <input
-                      type="text"
-                      value={profileData.location}
-                      onChange={(e) => handleInputChange('location', e.target.value)}
-                      placeholder="e.g., San Francisco, CA"
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                      Website (Optional)
-                    </label>
-                    <input
-                      type="url"
-                      value={profileData.website}
-                      onChange={(e) => handleInputChange('website', e.target.value)}
-                      placeholder="https://yourwebsite.com"
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    LinkedIn URL (Optional)
-                  </label>
-                  <input
-                    type="url"
-                    value={profileData.linkedinUrl}
-                    onChange={(e) => handleInputChange('linkedinUrl', e.target.value)}
-                    placeholder="https://linkedin.com/in/yourprofile"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
               </div>
+
+              {error && (
+                <p role="alert" className="text-sm text-red-700 bg-red-50 px-3 py-2 rounded-md">
+                  {error}
+                </p>
+              )}
 
               <div className="flex justify-between">
                 <Button
