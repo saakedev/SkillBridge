@@ -17,11 +17,16 @@ test('every role lists defined skills with an official https resource', () => {
   const { roles, skills } = load();
   for (const [key, role] of Object.entries(roles)) {
     assert.ok(role.title && role.project, key);
+    assert.match(role.summary, /^You [^.]+\.$/, key + ' has a one-sentence summary');
+    // The plan writes "For a <project>, start here."
+    assert.doesNotMatch(role.project, /^[aeiou]/i, key);
     assert.ok(role.skills.length >= 4, key);
     assert.equal(new Set(role.skills).size, role.skills.length, key);
     for (const skill of role.skills) assert.ok(Object.hasOwn(skills, skill), key + ' → ' + skill);
   }
+  const used = new Set(Object.values(roles).flatMap(role => [...role.skills]));
   for (const [key, entry] of Object.entries(skills)) {
+    assert.ok(used.has(key), key + ' belongs to a role');
     const [name, aliases, hours, label, url, task, check] = entry;
     assert.equal(entry.length, 7, key);
     assert.ok(name && label && task && check, key);
@@ -32,9 +37,32 @@ test('every role lists defined skills with an official https resource', () => {
   }
 });
 
-test('mobile, DevOps and machine learning engineer roles are offered in the form', () => {
+test('saved plans keep working: the original roles still list the same skills', () => {
   const { roles } = load();
-  for (const role of ['mobile', 'devops', 'ml-engineer']) assert.ok(Object.hasOwn(roles, role), role);
+  const original = {
+    frontend: 'html css javascript react typescript', backend: 'node python sql api docker',
+    fullstack: 'react node typescript sql aws', 'data-science': 'python sql pandas statistics ml',
+    mobile: 'kotlin swift react-native flutter api', devops: 'shell docker ci kubernetes terraform aws',
+    'ml-engineer': 'python ml pytorch mlflow docker',
+  };
+  for (const [key, skills] of Object.entries(original)) assert.equal(roles[key].skills.join(' '), skills, key);
+});
+
+test('no GitHub topic or language counts for two skills', () => {
+  const owners = new Map();
+  for (const [key, [, aliases]] of Object.entries(load().skills)) {
+    for (const alias of aliases) {
+      assert.ok(!owners.has(alias), alias + ' is claimed by ' + owners.get(alias) + ' and ' + key);
+      owners.set(alias, key);
+      // Topics are lowercase letters, digits and hyphens. The exceptions are language names.
+      assert.match(alias, /^[a-z\d][a-z\d-]{0,49}$|^c#$|^node\.js$/, key);
+    }
+  }
+});
+
+test('every role is offered in the form', () => {
+  const { roles } = load();
+  for (const role of ['mobile', 'devops', 'ml-engineer', 'android', 'ios', 'java', 'dotnet', 'data-engineer', 'qa', 'security']) assert.ok(Object.hasOwn(roles, role), role);
   const html = readFileSync(path.join(app, 'index.html'), 'utf8');
   const options = [...html.matchAll(/<option value="([^"]+)">/g)].map(match => match[1]);
   assert.deepEqual(options.sort(), Object.keys(roles).sort());
@@ -52,4 +80,11 @@ test('new roles recognise their GitHub languages and topics', () => {
   assert.equal(evidence('Python', ['pytorch'], 'pytorch'), 'GitHub topic · pytorch');
   assert.equal(evidence('Go', ['k8s'], 'kubernetes'), 'GitHub topic · k8s');
   assert.equal(evidence('Python', [], 'mlflow'), '');
+  assert.equal(evidence('Java', [], 'java'), 'GitHub primary language');
+  assert.equal(evidence('C#', [], 'csharp'), 'GitHub primary language');
+  assert.equal(evidence('Java', ['spring-boot'], 'spring'), 'GitHub topic · spring-boot');
+  assert.equal(evidence('Java', [], 'spring'), '');
+  assert.equal(evidence('JavaScript', [], 'java'), '');
+  assert.equal(evidence('Swift', ['swift-testing'], 'xcode-testing'), 'GitHub topic · swift-testing');
+  assert.equal(evidence('Python', ['airflow', 'dbt', 'pyspark'], 'dbt'), 'GitHub topic · dbt');
 });

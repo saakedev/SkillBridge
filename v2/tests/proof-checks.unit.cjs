@@ -49,6 +49,41 @@ test('a criterion is met only when one repository shows every signal', () => {
   assert.equal(language.signals[0].detail, 'HCL');
 });
 
+test('new skills are met by the repository their milestone asks for', () => {
+  const { proofFor } = load();
+  const repo = (files, readme, languages = {}) => ({ app: { files: files.map(name => ({ name, type: 'file' })), readme, languages } });
+  const met = {
+    git: repo(['CONTRIBUTING.md'], 'See https://github.com/u/app/pull/12'),
+    testing: repo(['tests'], 'Run npm test'),
+    accessibility: repo([], 'Checked with axe, then with NVDA'),
+    'android-architecture': repo(['build.gradle.kts'], 'The ViewModel reads from a repository'),
+    'swift-concurrency': repo(['Notes.xcodeproj'], 'A cancelled request shows nothing'),
+    'xcode-testing': repo(['NotesTests'], 'xcodebuild \\\n  -scheme Notes \\\n  test'),
+    java: repo(['pom.xml'], './mvnw -q verify', { Java: 10 }),
+    spring: repo(['pom.xml'], 'A Spring Boot API. POST /bookings returns 201 or 409'),
+    csharp: repo(['Stock.sln', 'Stock.Tests'], '', { 'C#': 10 }),
+    aspnet: repo(['appsettings.json'], 'Run dotnet ef database update'),
+    airflow: repo(['dags'], 'Each task has two retries. To backfill a week'),
+    dbt: repo(['dbt_project.yml'], 'dbt build runs every model'),
+    spark: repo(['job.py'], 'spark-submit job.py. The physical plan shows one shuffle'),
+    e2e: repo(['playwright.config.ts'], 'npx playwright test'),
+    'web-security': repo(['SECURITY.md'], 'Stored XSS in comments, now escaped'),
+    'threat-modelling': repo(['threat-model.md'], 'Two trust boundaries'),
+    'security-scanning': repo(['.semgrep.yml'], 'One false positive, dismissed because the input is fixed'),
+  };
+  for (const [skill, repos] of Object.entries(met)) {
+    const result = proofFor(skill, repos);
+    assert.equal(result.status, 'met', skill + ': ' + JSON.stringify(result.signals));
+  }
+  // A plain project of the same kind must not count as proof.
+  const bare = {
+    git: repo(['.gitignore'], 'My app'), testing: repo(['src'], 'My app'), java: repo(['src'], 'My app'),
+    spring: repo(['pom.xml'], 'A Java app'), aspnet: repo(['App.sln'], 'My app'), dbt: repo(['models'], 'My app'),
+    'xcode-testing': repo(['Notes.xcodeproj'], 'My app', { Swift: 10 }), 'security-scanning': repo(['.github'], 'My app'),
+  };
+  for (const [skill, repos] of Object.entries(bare)) assert.equal(proofFor(skill, repos).status, 'none', skill);
+});
+
 test('repository facts come from contents, README and languages with limits applied', async () => {
   const calls = [];
   const readme = Buffer.from('# Tool\n\nUsage: `./check.sh` exits non-zero when the service is down. Café ✓').toString('base64');
