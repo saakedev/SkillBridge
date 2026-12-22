@@ -173,7 +173,7 @@ scenario('entries and sections can be reordered, hidden, removed and brought bac
   await page.getByRole('button', { name: 'Remove', exact: true }).click();
   assert.equal(await focused(page), 'row experience:role-1');
   await row(page, 'basics').click();
-  await page.getByLabel('Headline').fill('Lead developer');
+  await page.locator('#resume-view').getByLabel('Headline').fill('Lead developer');
   await until(page, name => JSON.parse(localStorage.getItem(name)).experience.length === 1, key);
   await page.getByRole('button', { name: 'Undo' }).click();
   await until(page, name => JSON.parse(localStorage.getItem(name)).experience.length === 2, key);
@@ -209,7 +209,7 @@ scenario('a Word résumé is read, sorted, and can be undone; replacing one asks
 scenario('pasted text shows what was recognised and what is left to sort', async (page, host) => {
   await page.goto(host.root + '#/resume');
   await page.getByRole('button', { name: 'Paste text' }).click();
-  await page.getByLabel(/Keep headings such as/).fill(['Priya Rao', 'Data analyst', 'priya@example.com', 'Available from March', 'References on request', '',
+  await page.locator('#resume-view').getByLabel(/Keep headings such as/).fill(['Priya Rao', 'Data analyst', 'priya@example.com', 'Available from March', 'References on request', '',
     'Experience', 'Analyst, Acme', '2021 - 2023', '- Built 4 reports', '', 'Skills', 'SQL, Python'].join('\n'));
   await page.getByRole('button', { name: 'Read this text' }).click();
   assert.match(await page.locator('#resume-imported').innerText(), /Found your contact details, 1 role and 1 skill group\./);
@@ -252,7 +252,7 @@ scenario('printing gives only the résumé, on the chosen paper, with real text 
   const print = () => page.pdf({ preferCSSPageSize: true });
   for (const [template, paper, size] of [['clear', 'a4', [595, 842]], ['compact', 'letter', [612, 792]], ['classic', 'a4', [595, 842]]]) {
     await page.locator('[data-template-name="' + template + '"]').click();
-    await page.getByLabel('Paper size').selectOption(paper);
+    await page.locator('#resume-view').getByLabel('Paper size').selectOption(paper);
     await until(page, name => document.getElementById('resume-paper').dataset.template === name, template);
     const { pages, text } = await readPdf(await print());
     assert.equal(pages.length, 1, template);
@@ -371,8 +371,8 @@ scenario('repositories chosen in Portfolio become projects to write about', asyn
   })));
   await page.goto(host.root + '#/resume');
   await page.getByRole('button', { name: 'Start from scratch' }).click();
-  assert.equal(await page.getByLabel('Address').inputValue(), 'https://github.com/fixture-dev');
-  await page.getByLabel('Name', { exact: true }).fill('Sam Dev');
+  assert.equal(await page.locator('#resume-view').getByLabel('Address').inputValue(), 'https://github.com/fixture-dev');
+  await page.locator('#resume-view').getByLabel('Name', { exact: true }).fill('Sam Dev');
   await page.getByRole('button', { name: 'Add from Portfolio' }).click();
   await page.getByRole('button', { name: 'Add web-kit' }).click();
   await editor(page).getByText('Added').waitFor();
@@ -406,19 +406,19 @@ scenario('two tabs stay in step without taking the field that is being typed in'
   await other.goto(host.root + '#/resume');
   await row(page, 'basics').click();
   await row(other, 'basics').click();
-  await other.getByLabel('Headline').fill('Typed here ');
-  await other.getByLabel('Headline').press('End');
+  await other.locator('#resume-view').getByLabel('Headline').fill('Typed here ');
+  await other.locator('#resume-view').getByLabel('Headline').press('End');
   await until(other, name => JSON.parse(localStorage.getItem(name)).basics.headline === 'Typed here', key);
   await until(page, () => document.querySelector('[data-path="basics.headline"]').value === 'Typed here');
 
   // The same field changes elsewhere: this tab keeps what is under the cursor.
-  await page.getByLabel('Headline').fill('From the first tab');
-  await page.getByLabel('City or region').fill('York');
+  await page.locator('#resume-view').getByLabel('Headline').fill('From the first tab');
+  await page.locator('#resume-view').getByLabel('City or region').fill('York');
   await until(other, () => document.querySelector('[data-path="basics.location"]').value === 'York');
-  assert.equal(await other.getByLabel('Headline').inputValue(), 'Typed here ');
+  assert.equal(await other.locator('#resume-view').getByLabel('Headline').inputValue(), 'Typed here ');
   assert.equal(await focused(other), 'basics.headline');
   // Left untouched, it takes the newer value once the cursor moves on.
-  await other.getByLabel('Phone').focus();
+  await other.locator('#resume-view').getByLabel('Phone').focus();
   await until(other, () => document.querySelector('[data-path="basics.headline"]').value === 'From the first tab');
   assert.equal(await focused(other), 'basics.phone');
   await other.keyboard.press('End');
@@ -433,7 +433,7 @@ scenario('two tabs stay in step without taking the field that is being typed in'
     field.dispatchEvent(new Event('input', { bubbles: true }));
   });
   await other.getByRole('button', { name: 'Add project' }).click();
-  await other.getByLabel('Project name').fill('Second');
+  await other.locator('#resume-view').getByLabel('Project name').fill('Second');
   await until(page, name => {
     const { basics, projects } = JSON.parse(localStorage.getItem(name));
     return basics.email === 'both@example.com' && projects[1]?.name === 'Second';
@@ -465,7 +465,7 @@ scenario('blocked storage and unreadable data have a way out', async (page, host
   await openWith(page, host);
   await page.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; });
   await row(page, 'basics').click();
-  await page.getByLabel('Headline').fill('Not saved');
+  await page.locator('#resume-view').getByLabel('Headline').fill('Not saved');
   const notice = page.locator('#resume-notice');
   await notice.filter({ hasText: 'could not save your résumé' }).waitFor();
   assert.equal(await page.locator('#resume-saved').innerText(), 'Not saved');

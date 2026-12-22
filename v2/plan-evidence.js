@@ -2,72 +2,24 @@
 
 // The "Your public work" panel: fetching public repositories when asked, what
 // they show for the plan's skills, proof checks, and every way this can fail.
-window.SkillBridgeEvidence = (() => {
+(() => {
   const { byId, make, externalLink } = window.SkillBridgeDom;
   const store = window.SkillBridgeStore;
   const { formatDay } = window.SkillBridgePlan;
   const { joinNames } = window.SkillBridgePlanSetup;
-  let pending;
+  const evidence = window.SkillBridgeEvidence;
   let proofPending;
 
   const nameForm = byId('evidence-user');
   const nameField = byId('evidence-name');
 
-  // ---- Fetching -------------------------------------------------------------
-
-  async function refresh() {
-    store.sync();
-    const username = store.state.profile?.username;
-    if (!username || pending) return;
-    const epoch = store.generation;
-    const startedAt = performance.timeOrigin + performance.now();
-    const request = { username };
-    pending = request;
-    render();
-    let result;
-    try {
-      result = await fetchPublicEvidence(username);
-    } catch (error) {
-      result = error instanceof SyntaxError
-        ? { status: 'failed', message: 'GitHub returned an unexpected response. Try again later.' }
-        : { status: 'failed', message: error.message, reason: error.reason, resetAt: error.resetAt };
-    }
-    if (pending !== request) return;
-    await store.save(current => {
-      if (pending !== request || current.profile?.username !== username) return false;
-      const previous = store.evidenceState(current, username);
-      if (result.status === 'not-found') {
-        if (previous?.verifiedAt > startedAt || (previous?.status === 'not-found' && previous.startedAt > startedAt)) return false;
-        result.message = 'GitHub username not found. Check the spelling of @' + username + ' and try again.';
-        for (const role of [...Object.keys(careerRoles), 'custom']) delete current.selections[role + ':' + username];
-      } else {
-        if (previous?.startedAt > startedAt) return false;
-        if (result.status === 'snapshot') {
-          result.verifiedAt = startedAt;
-        } else if (previous?.status === 'not-found') {
-          result = { ...result, status: 'not-found', message: '@' + username + ' was not found last time. ' + result.message };
-        } else {
-          const cached = store.snapshot();
-          if (cached) {
-            const { message, reason, resetAt } = result;
-            result = { ...cached, status: 'cached', message, reason, resetAt, verifiedAt: previous.verifiedAt };
-          }
-        }
-      }
-      if (result.status !== 'not-found' && previous?.proof) result.proof = previous.proof;
-      current.evidence[username] = { ...result, startedAt };
-    }, epoch);
-    if (pending === request) {
-      pending = undefined;
-      store.changed();
-    }
-  }
+  // ---- Proof checks ---------------------------------------------------------
 
   async function checkProof() {
     store.sync();
     const result = store.snapshot();
     const username = store.state.profile?.username;
-    if (!username || !result?.repos.length || proofPending || pending) return;
+    if (!username || !result?.repos.length || proofPending || evidence.pending) return;
     const epoch = store.generation;
     const request = { username };
     proofPending = request;
@@ -118,9 +70,9 @@ window.SkillBridgeEvidence = (() => {
   function panelState() {
     if (!store.state.profile?.username) return 'no-user';
     const entry = store.evidenceState();
-    if (entry?.status === 'not-found') return pending ? 'loading' : 'not-found';
+    if (entry?.status === 'not-found') return evidence.pending ? 'loading' : 'not-found';
     if (store.snapshot()) return 'ready';
-    if (pending) return 'loading';
+    if (evidence.pending) return 'loading';
     return entry?.message ? 'failed' : 'idle';
   }
 
@@ -135,7 +87,7 @@ window.SkillBridgeEvidence = (() => {
   function statusText(state, skills, result) {
     const { username } = store.state.profile;
     const count = plural(skills.length, 'skill', 'skills');
-    if (pending) return 'Fetching public repositories for @' + username + '…';
+    if (evidence.pending) return 'Fetching public repositories for @' + username + '…';
     if (state === 'no-user') return 'Your public GitHub projects may already show some of these ' + count + '. Only the username goes to GitHub.';
     if (state === 'idle') return 'See which of these ' + count + ' the public repositories of @' + username + ' already show. Only the username goes to GitHub.';
     if (state !== 'ready') return '';
@@ -145,7 +97,7 @@ window.SkillBridgeEvidence = (() => {
 
   function problemText(state) {
     const entry = store.evidenceState();
-    if (pending || !entry?.message) return '';
+    if (evidence.pending || !entry?.message) return '';
     const text = entry.message + retryTime(entry.resetAt);
     return state === 'ready' ? 'The last refresh did not work. ' + text : text;
   }
@@ -193,7 +145,7 @@ window.SkillBridgeEvidence = (() => {
     const skills = store.assessment();
     const { username } = store.state.profile;
     byId('evidence-panel').dataset.state = state;
-    byId('evidence-panel').setAttribute('aria-busy', String(Boolean(pending || proofPending)));
+    byId('evidence-panel').setAttribute('aria-busy', String(Boolean(evidence.pending || proofPending)));
     byId('github-text').textContent = statusText(state, skills, result);
     const problem = problemText(state);
     byId('github-problem').textContent = problem;
@@ -206,16 +158,16 @@ window.SkillBridgeEvidence = (() => {
     byId('evidence-actions').hidden = askName;
     byId('refresh-evidence').classList.toggle('primary', state === 'idle' || state === 'failed');
     byId('refresh-label').textContent = state === 'failed' ? 'Try again' : 'Refresh GitHub evidence';
-    setBusy(byId('refresh-evidence'), pending || proofPending);
+    setBusy(byId('refresh-evidence'), evidence.pending || proofPending);
 
     renderCoverage(state, skills, result);
     const canCheck = state === 'ready' && result.repos.length > 0;
     byId('proof-actions').hidden = !canCheck;
     byId('proof-status').textContent = canCheck ? proofText(skills) : '';
-    setBusy(byId('check-proof'), pending || proofPending);
+    setBusy(byId('check-proof'), evidence.pending || proofPending);
   }
 
-  byId('refresh-evidence').addEventListener('click', () => { if (!proofPending) refresh(); });
+  byId('refresh-evidence').addEventListener('click', () => { if (!proofPending) evidence.refresh(); });
   byId('check-proof').addEventListener('click', checkProof);
   nameField.addEventListener('input', () => nameField.setCustomValidity(''));
   nameForm.addEventListener('submit', async event => {
@@ -226,20 +178,17 @@ window.SkillBridgeEvidence = (() => {
       nameField.reportValidity();
       return;
     }
-    if (!await store.saveProfile({ ...store.state.profile, username })) return;
-    store.changed({ profileChanged: true });
-    refresh();
+    if (!await evidence.useAccount(username)) return;
+    evidence.refresh();
     byId('coverage-title').focus({ preventScroll: true });
   });
 
   store.subscribe(change => {
     const username = store.state.profile?.username;
     // An answer for another account, or for data that was cleared, is not wanted any more.
-    if (change.userChanged || pending?.username !== username) pending = undefined;
     if (change.userChanged || proofPending?.username !== username) proofPending = undefined;
     render();
   });
+  evidence.onChange(render);
   render();
-
-  return { refresh, checkProof };
 })();
