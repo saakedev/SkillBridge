@@ -201,7 +201,7 @@
 .evidence-loading span:nth-child(3) { inline-size: 60%; animation-delay: .3s; }
 @keyframes evidence-wait { to { opacity: .45; } }
 .coverage-list { padding: 0; list-style: none; }
-.coverage-list li { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: .8rem; padding-block: .5rem; border-block-start: 1px solid var(--rule); }
+.coverage-list li { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 12fr); gap: .5rem; padding-block: .5rem; border-block-start: 1px solid var(--rule); }
 .coverage-skill { font-weight: 700; overflow-wrap: anywhere; }
 .coverage-repos { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .5rem; min-inline-size: 0; }
 .coverage-repos span { color: var(--muted); font-size: var(--text-s); }

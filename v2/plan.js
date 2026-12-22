@@ -10,6 +10,7 @@
   const bridge = window.SkillBridgeBridge;
   const shell = window.SkillBridgeShell;
   const { duration, formatDay, formatRange } = model;
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const kinds = [['docs', 'Read'], ['course', 'Take a course'], ['practice', 'Practise']];
 
   const items = new Map();
@@ -264,7 +265,7 @@
 
   function focusMilestone(key) {
     const { node, toggle } = items.get(key);
-    node.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    node.scrollIntoView({ block: 'start', behavior: calm.matches ? 'auto' : 'smooth' });
     toggle.focus({ preventScroll: true });
   }
 
@@ -337,11 +338,15 @@
     bridge.render(byId('bridge'), milestones.map(entry => ({ key: entry.key, label: entry.name, ...spanOf(entry) })),
       { label: 'Skills for ' + role.title, onSelect: openMilestone });
 
+    // The button stays the same element, and keeps the focus, until the step changes.
     const { title, text, actions } = nextAction();
-    byId('next-title').textContent = title;
-    byId('next-text').textContent = text;
-    if (byId('continue-plan')?.contains(document.activeElement)) byId('bridge-title').focus({ preventScroll: true });
-    byId('next-actions').replaceChildren(...actions);
+    const wording = JSON.stringify([title, text, actions[0].textContent]);
+    if (byId('next-actions').dataset.wording !== wording) {
+      byId('next-actions').dataset.wording = wording;
+      byId('next-title').textContent = title;
+      byId('next-text').textContent = text;
+      byId('next-actions').replaceChildren(...actions);
+    }
     byId('bridge-week').hidden = !next;
     byId('week-title').textContent = plan.startsLater ? 'Your first week' : 'This week';
     byId('week-range').textContent = formatRange(week.start, week.end);
@@ -359,8 +364,8 @@
     const example = profile.username === 'mdn';
     byId('plan-facts').replaceChildren(...facts.filter(([text]) => text).map(([text, id]) => make('li', { id }, text)));
     byId('edit-plan').hidden = example;
-    byId('make-own')?.remove();
-    if (example) byId('edit-plan').after(button('Make this plan mine', { id: 'make-own', onClick: () => setup.edit({ own: true }) }));
+    if (!example) byId('make-own')?.remove();
+    else if (!byId('make-own')) byId('edit-plan').after(button('Make this plan mine', { id: 'make-own', onClick: () => setup.edit({ own: true }) }));
   }
 
   // On a phone the panels stack. What to do on GitHub comes before the milestones
@@ -423,6 +428,8 @@
     paint();
   }
 
+  // The dates start from today, which moves on while a tab stays open.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) paint(); });
   store.onMessage(text => { byId('storage-status').textContent = text; });
   store.subscribe(change => {
     byId('storage-status').textContent = store.message;
