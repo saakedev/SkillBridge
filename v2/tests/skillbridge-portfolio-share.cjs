@@ -79,7 +79,7 @@ async function setup(page, entry) {
   await page.getByRole('button', { name: 'Save career plan' }).click();
   await page.getByRole('button', { name: 'Refresh GitHub evidence' }).click();
   await page.locator('#skill-coverage').getByRole('link', { name: 'selected-one', exact: true }).first().waitFor();
-  await page.getByRole('link', { name: 'Portfolio & résumé' }).click();
+  await page.getByRole('link', { name: 'Portfolio', exact: true }).click();
 }
 const control = page => page.getByRole('button', { name: 'Create public link' });
 const output = page => page.getByLabel('Public portfolio link');
@@ -90,10 +90,11 @@ test('shares only human-selected public repositories into a fresh Chrome context
   await setup(page, origin + '/');
   assert.equal(await output(page).isVisible(), false);
   await page.getByRole('checkbox', { name: 'Include exclude-me' }).uncheck();
-  const selection = page.locator('#share-selection');
-  await selection.getByText(account + '/exclude-me', { exact: true }).waitFor({ state: 'detached' });
-  await selection.getByText(account + '/selected-two').waitFor();
-  assert.doesNotMatch(await page.locator('#share-selection').textContent(), /exclude-me|synthetic-private/);
+  const selection = page.locator('#portfolio-projects');
+  await selection.getByRole('link', { name: 'exclude-me' }).waitFor({ state: 'detached' });
+  await selection.getByRole('link', { name: 'selected-two' }).waitFor();
+  assert.doesNotMatch(await page.locator('#portfolio-projects, #portfolio-preview').allTextContents().then(texts => texts.join()), /exclude-me|synthetic-private|goal/);
+  assert.match(await page.locator('#share-terms').textContent(), /holds only the addresses/);
   await control(page).click();
   const href = await output(page).inputValue();
   assert.equal(href, origin + '/portfolio.html#portfolio-v1=' + account + '/selected-one,' + account + '/selected-two');
@@ -140,12 +141,12 @@ test('updates link controls after selection changes and retires cached evidence 
   for (const name of ['selected-one', 'selected-two', 'exclude-me']) {
     await page.getByRole('checkbox', { name: 'Include ' + name }).uncheck();
   }
-  await page.locator('#share-create:disabled').waitFor();
+  await page.locator('#share-create:disabled').waitFor({ state: 'attached' });
   assert.equal(await output(page).isVisible(), false);
   await page.getByRole('checkbox', { name: 'Include selected-one' }).check();
   await page.locator('#share-create:enabled').waitFor();
   await other.goto(origin + '/');
-  await other.getByRole('link', { name: 'Portfolio & résumé' }).click();
+  await other.getByRole('link', { name: 'Portfolio', exact: true }).click();
   await control(other).click();
   assert.equal(await output(other).isVisible(), true);
 
@@ -159,7 +160,7 @@ test('updates link controls after selection changes and retires cached evidence 
   assert.match(savedLink, /#portfolio-v1=fixture-share\/selected-one$/);
   api.setStatus(404);
   await page.getByRole('button', { name: 'Refresh GitHub evidence' }).click();
-  await other.locator('#showcase-empty', { hasText: /not found/i }).waitFor();
+  await other.locator('#repos-status', { hasText: /not found/i }).waitFor();
   assert.equal(await other.locator('#share-create').isDisabled(), true);
   assert.equal(await output(other).isVisible(), false);
   assert.equal(await other.locator('#share-url').inputValue(), '');
@@ -184,7 +185,7 @@ test('offers manual copy when clipboard access is blocked', async t => {
   const field = output(page);
   assert.equal(await field.evaluate(input =>
     document.activeElement === input && input.selectionStart === 0 && input.selectionEnd === input.value.length), true);
-  assert.equal(await page.getByRole('link', { name: /Open visitor view/ }).getAttribute('href'), await field.inputValue());
+  assert.equal(await page.getByRole('link', { name: /Open preview/ }).getAttribute('href'), await field.inputValue());
 });
 
 test('publishes a stable saake.dev link and opens it through the legacy 307 in a clean context', async t => {
@@ -343,10 +344,14 @@ test('shows structured GitHub evidence and source links immediately in a narrow 
   for (const item of ['CSS 15%', 'Other 10%', 'MIT']) await toolkit.getByText(item, { exact: true }).waitFor();
   assert.equal(await toolkit.locator('time').getAttribute('datetime'), '2026-11-03');
   assert.equal(await toolkit.getByRole('link').getAttribute('href'), 'https://github.com/fixture-share/toolkit');
+  assert.equal(await toolkit.getByText('<img src=x onerror=window.bad=1>', { exact: true }).count(), 1, 'the description is shown as text');
+  assert.equal(await page.locator('#public-portfolio img').count(), 0);
+  assert.equal(await page.evaluate(() => window.bad), undefined);
+  assert.equal(await page.getByText('Stars').count(), 0, 'no star count is shown when there are none');
   await page.getByText('TypeScript 75%', { exact: true }).nth(2).waitFor();
   assert.deepEqual(seen.sort(), refs.flatMap(ref => [ref, ref + '/languages']).sort());
   assert.ok(peak <= 2, 'GitHub request concurrency is bounded');
-  assert.doesNotMatch(await page.locator('#public-projects').innerText(), /Synthetic|<img|README/);
+  assert.doesNotMatch(await page.locator('#public-projects').innerText(), /Synthetic|README/);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
   if (process.argv.includes('--visual')) {
     await page.screenshot({ path: path.join(os.tmpdir(), 'skillbridge-evidence-mobile.png') });
@@ -400,8 +405,100 @@ test('withholds metadata for private or mismatched responses and renders approve
   await page.getByText('Language breakdown unavailable.').waitFor();
   assert.deepEqual(seen.sort(), ['fixture-share/moved', 'fixture-share/partial', 'fixture-share/partial/languages', 'fixture-share/private']);
   assert.equal(await page.locator('#public-projects time').count(), 1);
-  await page.getByText('License not identified').waitFor();
+  await page.getByText('Not identified', { exact: true }).waitFor();
   assert.doesNotMatch(await page.locator('#public-projects').textContent(), /secret|Synthetic/);
+});
+
+const v2 = data => '#portfolio-v2=' + Buffer.from(typeof data === 'string' ? data : JSON.stringify(data)).toString('base64url');
+const person = {
+  n: 'Zoë Example', h: 'Frontend developer', a: 'I build <b>accessible</b> interfaces.', l: ['https://zoe.example.dev/', 'https://www.example.org/in/zoe'],
+  r: [['fixture-share/second', 'Made search work offline.'], ['other-team/first', '<img src=x onerror=window.bad=1>'], ['fixture-share/third', '']],
+};
+
+test('a v2 link opens with the person first and their projects in the chosen order', async t => {
+  const page = await session(t, { viewport: { width: 320, height: 760 } });
+  const requests = [];
+  page.on('request', request => requests.push(request.url()));
+  await page.route(apiOrigin + '**', route => {
+    const ref = route.request().url().slice(apiOrigin.length);
+    if (ref.endsWith('/languages')) return route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { TypeScript: 999, Shell: 1 } });
+    return route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { ...richMetadata(ref),
+      description: 'About ' + ref + '\u202e', stargazers_count: ref.endsWith('second') ? 1240 : 0, topics: ['offline', '<b>', 'search'],
+      homepage: ref.endsWith('second') ? 'https://search.example.org/demo' : ref.endsWith('first') ? 'http://plain.example.org/' : 'javascript:alert(1)' } });
+  });
+  await page.goto(origin + '/portfolio.html' + v2(person));
+  await page.getByRole('heading', { name: 'Zoë Example', level: 1 }).waitFor();
+  assert.equal(await page.title(), 'Zoë Example, project portfolio');
+  assert.deepEqual(await page.locator('#public-projects h2').allTextContents(), ['second', 'first', 'third']);
+  await page.getByText('I build <b>accessible</b> interfaces.', { exact: true }).waitFor();
+  await page.getByText('<img src=x onerror=window.bad=1>', { exact: true }).waitFor();
+  assert.deepEqual(await page.locator('.folio-contact a').evaluateAll(links => links.map(link => [link.href, link.firstChild.textContent])),
+    [['https://zoe.example.dev/', 'zoe.example.dev'], ['https://www.example.org/in/zoe', 'example.org/in/zoe']]);
+  await page.getByText(/sender’s own words/).waitFor();
+
+  const second = page.locator('#public-projects > li').first();
+  await second.getByText('1,240', { exact: true }).waitFor();
+  await second.getByText('TypeScript 99.9%').waitFor();
+  assert.equal(await second.getByRole('link', { name: /Visit site/ }).getAttribute('href'), 'https://search.example.org/demo');
+  assert.deepEqual(await second.locator('.folio-topics li').allTextContents(), ['offline', 'search']);
+  await page.getByText('About fixture-share/third', { exact: true }).waitFor();
+  await page.getByText('TypeScript 99.9%').nth(2).waitFor();
+  const links = await page.locator('#public-portfolio a').evaluateAll(all => all.map(link => [link.protocol, link.rel]));
+  assert.equal(links.length, 6, 'http and script addresses from GitHub are not linked');
+  assert.ok(links.every(([protocol, rel]) => protocol === 'https:' && /noreferrer/.test(rel)));
+  assert.equal(await page.locator('#public-portfolio :is(img, script, b)').count(), 0);
+  assert.equal(await page.evaluate(() => window.bad), undefined);
+  assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+  assert.ok(requests.every(url => [origin, 'https://api.github.com'].includes(new URL(url).origin)));
+  assert.ok(requests.every(url => !/portfolio-v2|Zo/.test(url)), 'nothing the sender typed leaves the page');
+  assert.equal(await page.getByRole('link', { name: 'Made with SkillBridge' }).getAttribute('href'), './landing.html');
+
+  await page.emulateMedia({ media: 'print' });
+  assert.equal(await page.getByRole('link', { name: 'Made with SkillBridge' }).isVisible(), false);
+  assert.match(await second.locator('.folio-source').evaluate(link => getComputedStyle(link, '::after').content), /github\.com\/fixture-share\/second/);
+});
+
+test('refuses tampered v2 links whole', async t => {
+  const page = await session(t);
+  const failures = [];
+  page.on('pageerror', error => failures.push(error.message));
+  await page.goto(origin + '/portfolio.html');
+  const bad = [
+    { ...person, l: ['javascript:alert(1)'] }, { ...person, l: ['http://example.org'] }, { ...person, n: 'x'.repeat(61) },
+    { ...person, n: 'Zoë\u202e' }, { ...person, extra: 1 }, { ...person, r: [['../x', '']] }, { ...person, r: [] }, { ...person, a: { toString: 1 } }, '{', 'null',
+  ].map(v2);
+  for (const hash of [...bad, v2(person).slice(0, -3), '#portfolio-v2=<script>', '#portfolio-v2=' + 'A'.repeat(5000)]) {
+    await page.goto('about:blank');
+    await page.goto(origin + '/portfolio.html' + hash);
+    await page.getByText('This portfolio link is invalid or incomplete.').waitFor();
+    assert.equal(await page.locator('#public-portfolio a').count(), 0, hash.slice(0, 60));
+    assert.equal(await page.getByRole('heading', { level: 1 }).textContent(), 'Project portfolio');
+  }
+  assert.deepEqual(failures, []);
+});
+
+test('details that failed to load can be asked for again', async t => {
+  const page = await session(t);
+  let healthy = false;
+  const seen = [];
+  await page.route(apiOrigin + '**', route => {
+    const ref = route.request().url().slice(apiOrigin.length);
+    seen.push(ref);
+    if (!healthy && !ref.startsWith('fixture-share/fine')) return route.fulfill({ status: 503, headers: { 'access-control-allow-origin': '*' }, json: {} });
+    return route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: ref.endsWith('/languages') ? { Go: 10 } : richMetadata(ref) });
+  });
+  await page.goto(origin + '/portfolio.html#portfolio-v1=fixture-share/fine,fixture-share/flaky');
+  const retry = page.getByRole('button', { name: 'Load missing details again' });
+  await retry.waitFor();
+  assert.equal(await page.locator('time').count(), 1);
+  seen.length = 0;
+  healthy = true;
+  await retry.click();
+  await page.locator('time').nth(1).waitFor();
+  await page.getByText('Go 100%').nth(1).waitFor();
+  assert.deepEqual(seen, ['fixture-share/flaky', 'fixture-share/flaky/languages']);
+  assert.equal(await retry.isVisible(), false);
 });
 
 test('renders metadata and language bytes from the live public GitHub API', { skip: !process.argv.includes('--live') }, async t => {

@@ -127,3 +127,14 @@ test('the public repository sample keeps the last push date', () => {
     language: 'Go', topics: [], pushed_at: '2026-01-04T00:00:00Z' }], 'u');
   assert.equal(repo.pushedAt, '2026-01-04T00:00:00.000Z');
 });
+
+test('a repository keeps what the portfolio shows, bounded and typed, also when read back from storage', () => {
+  const { publicRepositories } = load();
+  const base = { name: 'a', owner: { login: 'u' }, private: false, fork: false, language: 'Go', topics: [] };
+  const read = extra => plain(publicRepositories([{ ...base, ...extra }], 'u')[0]);
+  const repo = read({ description: 'x'.repeat(900), homepage: 'https://example.org', stargazers_count: 7, license: { spdx_id: 'MIT', name: 'MIT License' } });
+  assert.deepEqual([repo.description.length, repo.homepage, repo.stars, repo.licence], [350, 'https://example.org', 7, 'MIT']);
+  assert.deepEqual(plain(publicRepositories([{ ...base, ...repo }], 'u')[0]), repo);
+  const odd = read({ description: { a: 1 }, homepage: 5, stargazers_count: 'many', license: null });
+  assert.deepEqual([odd.description, odd.homepage, odd.stars, odd.licence], ['', '', 0, '']);
+});

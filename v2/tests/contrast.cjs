@@ -63,7 +63,7 @@ const pairs = [
   ['field-rule', 'field', ui], ['field-rule', 'paper', ui],
   ['brand', 'paper', ui], ['brand', 'canvas', ui], ['danger-rule', 'paper', ui], ['signal-rule', 'paper', ui],
   ...['sheet', 'sheet-mark'].flatMap(bg => ['sheet-ink', 'sheet-muted', 'sheet-accent'].map(fg => [fg, bg, text])),
-  ...['series-0', 'series-1', 'series-2', 'series-3', 'series-other'].map(fg => [fg, 'paper', ui]),
+  ...['series-0', 'series-1', 'series-2', 'series-3', 'series-other'].flatMap(fg => [[fg, 'paper', ui], [fg, 'canvas', ui]]),
 ];
 
 for (const [theme, tokens] of Object.entries(themes)) {

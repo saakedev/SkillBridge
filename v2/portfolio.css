@@ -1,6 +1,105 @@
-/* Portfolio & résumé view. */
-#career-resume { margin-block-start: 1rem; }
-#career-resume section { padding-block: .9rem; border-block-start: 1px solid var(--rule); }
-#career-resume > p { margin-block-end: .7rem; font-weight: 600; }
-#career-resume section p { overflow-wrap: anywhere; }
-#portfolio-more[open] > summary { margin-block-end: .4rem; }
+/* Portfolio view: the composer. The page it previews is styled in portfolio-share.css. */
+.composer-edit, .composer-result { display: grid; gap: 1rem; align-content: start; min-inline-size: 0; }
+.composer-switch { margin-block-end: 1rem; }
+#portfolio-problem { margin-block-end: 1rem; }
+.composer :is(input, select, textarea) { font-weight: 450; }
+.pf-error { margin-block-start: .3rem; color: var(--danger); font-size: var(--text-s); font-weight: 550; }
+.pf-error:empty { display: none; }
+.pf-label-row { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+.pf-counter { flex: none; font-variant-numeric: tabular-nums; }
+/* Short facts side by side. The gap does the separating. */
+.pf-meta { display: flex; flex-wrap: wrap; gap: 0 .9rem; color: var(--muted); font-size: var(--text-s); font-weight: 450; }
+
+.composer-next { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; padding-block: .5rem; border-inline-start: 4px solid var(--signal); }
+.composer-next p { flex: 1 1 15rem; padding-block: .3rem; }
+.composer-next .text-button { color: var(--ink); font-weight: 700; }
+
+.composer .panel-header { align-items: center; }
+#portfolio-example { margin-block-start: .5rem; font-size: var(--text-m); }
+.pf-chosen { margin-block-start: .4rem; padding: 0; list-style: none; }
+.pf-chosen-item { padding-block: 1.1rem .7rem; }
+.pf-chosen-item + .pf-chosen-item { border-block-start: 1px solid var(--rule); }
+.pf-chosen-item:last-child { padding-block-end: 0; }
+.pf-chosen-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: .5rem; margin-block-end: .5rem; }
+.pf-chosen-head a { color: var(--ink); text-decoration-color: var(--field-rule); }
+.pf-chosen-head .pf-meta { margin-block-start: .15rem; }
+.pf-chosen-actions { display: flex; margin: -.5rem -.6rem 0 0; }
+.pf-chosen-actions .icon-button:disabled { color: var(--field-rule); opacity: .55; }
+.pf-chosen-item label { font-size: var(--text-s); }
+.pf-chosen-item textarea { min-block-size: 4.4rem; margin-block-start: .3rem; field-sizing: content; }
+
+.repos-source { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.1rem; margin-block-start: .3rem; }
+.repos-source .help { flex: 1 1 100%; }
+.repos-source .text-button, .pf-share-files .text-button { font-size: var(--text-s); }
+.repos-account { margin-block-start: .5rem; }
+.repos-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); align-items: end; gap: .8rem; margin-block: .9rem .5rem; }
+.repos-fields :is(input, select) { margin-block-start: .35rem; }
+.repos-fields .button { min-block-size: 48px; }
+.repos-status { margin-block-start: .6rem; font-weight: 600; }
+.repos-status:empty { display: none; }
+.repos-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; margin-block-start: .8rem; font-size: var(--text-s); }
+.repos-filters select { margin-block-start: .25rem; }
+.repos-search { position: relative; grid-column: 1 / -1; }
+.repos-search .icon { position: absolute; inset: 0 auto 0 .8rem; margin-block: auto; color: var(--muted); pointer-events: none; }
+.repos-search input { padding-inline-start: 2.6rem; }
+.repos-list { margin-block-start: .8rem; padding: 0; list-style: none; }
+.repos-list li { display: flex; align-items: center; border-block-start: 1px solid var(--rule); }
+.repos-item { flex: 1; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .1rem .8rem; min-block-size: 44px; padding: .65rem .2rem; cursor: pointer; }
+.repos-item:hover .repos-name { text-decoration: underline; text-underline-offset: .2em; }
+.repos-item:has(:disabled) { color: var(--muted); cursor: default; }
+.repos-item .pf-meta { grid-column: 2; }
+.repos-name { overflow-wrap: anywhere; }
+.repos-fit { color: var(--brand-text); }
+#repos-empty { margin-block-start: .6rem; font-size: var(--text-m); }
+#repos-more { margin-block-start: .3rem; margin-inline-start: -.95rem; }
+.repos-add { margin-block-start: 1.1rem; padding-block-start: 1.1rem; border-block-start: 1px solid var(--rule); }
+.repos-add > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; margin-block-start: .5rem; }
+
+.pf-about { display: grid; gap: 1rem; }
+.pf-about :is(input, textarea) { margin-block-start: .35rem; }
+.pf-about fieldset { display: grid; gap: .2rem; margin: 0; padding: 0; border: 0; }
+.pf-about legend { padding: 0; font-weight: 650; }
+
+.pf-share { padding-block: 1.1rem .7rem; }
+.pf-share-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1.5rem; }
+#share-terms { margin-block-start: .5rem; color: var(--muted); }
+#share-status:not(:empty), #share-feedback:not(:empty) { margin-block-start: .6rem; }
+#share-status { color: var(--ink); }
+#share-status[data-tone="warn"] { color: var(--danger); font-weight: 600; }
+#share-feedback { color: var(--ink); font-weight: 600; }
+.pf-share-room { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .8rem; margin-block-start: .6rem; }
+.pf-share-room .meter { flex: 1 1 8rem; inline-size: auto; block-size: .4rem; }
+.pf-share-result { display: flex; flex-wrap: wrap; gap: .5rem; margin-block-start: .8rem; }
+#share-url { flex: 1 1 12rem; inline-size: auto; min-inline-size: 0; min-block-size: 44px; padding-block: .3rem; font: .8rem/1.5 var(--mono); }
+.pf-share-files { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.2rem; margin-block-start: .3rem; }
+.pf-share-files .text-button:disabled { color: var(--muted); text-decoration: none; }
+.pf-share-files a { display: inline-flex; align-items: center; min-block-size: 44px; font-size: var(--text-s); font-weight: 600; }
+
+.pf-preview { display: flex; flex-direction: column; min-inline-size: 0; min-block-size: 0; }
+.pf-preview-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; }
+.pf-preview-head h2 { font-size: var(--text-l); }
+.pf-preview-head .text-button { font-size: var(--text-s); }
+.pf-preview-page { margin-block-start: .5rem; padding: clamp(.6rem, 1.4vw, 1rem); border: 1px solid var(--rule); border-radius: var(--radius-l); background: var(--canvas); }
+.pf-preview-page .folio-sign { border-radius: 1.1rem; }
+.pf-preview-page .folio-sign::before { border-radius: .8rem; }
+.pf-preview-page :is(.folio-projects, .folio-origin) { padding-inline: .5rem; }
+
+@media (min-width: 75rem) {
+  .composer { display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 14fr); align-items: start; gap: 0 1.25rem; }
+  .composer-switch { display: none; }
+  #portfolio-problem { grid-column: 1 / -1; }
+  /* The page stays in sight while the left side scrolls. */
+  .composer-result { position: sticky; inset-block-start: 1rem; grid-template-rows: auto minmax(0, 1fr); max-block-size: calc(100dvh - 2rem); }
+  .pf-preview-page { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+}
+@media (max-width: 74.99rem) {
+  .composer[data-pane="edit"] .composer-result, .composer[data-pane="result"] .composer-edit { display: none; }
+}
+@media (max-width: 30rem) {
+  .pf-share-head .button, .pf-share-result > :not(.visually-hidden) { inline-size: 100%; }
+  #share-url { flex-basis: 100%; }
+}
+@media print {
+  .folio { white-space: normal; }
+  .folio-project[data-state="later"] .public-project-state { display: none; }
+}

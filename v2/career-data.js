@@ -136,6 +136,11 @@ function publicRepositories(data, username) {
       language: typeof repo.language === 'string' ? repo.language.slice(0, 60) : '',
       topics: Array.isArray(repo.topics) ? repo.topics.filter(topic =>
         typeof topic === 'string' && /^[a-z\d-]{1,50}$/.test(topic)).slice(0, 20) : [],
+      // Shown in the portfolio preview, which checks them again before use.
+      description: typeof repo.description === 'string' ? repo.description.slice(0, 350) : '',
+      homepage: typeof repo.homepage === 'string' ? repo.homepage.slice(0, 200) : '',
+      stars: Number.isSafeInteger(repo.stargazers_count ?? repo.stars) ? repo.stargazers_count ?? repo.stars : 0,
+      licence: String(repo.license?.spdx_id ?? repo.licence ?? '').slice(0, 40),
     }];
   });
 }

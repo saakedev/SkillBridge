@@ -23,8 +23,8 @@
   <link rel="stylesheet" href="./bridge.css">
   <link rel="stylesheet" href="./plan.css">
   <link rel="stylesheet" href="./jobs.css">
-  <link rel="stylesheet" href="./portfolio.css">
   <link rel="stylesheet" href="./portfolio-share.css">
+  <link rel="stylesheet" href="./portfolio.css">
   <link rel="stylesheet" href="./resume.css">
   <link rel="stylesheet" href="./interview.css">
   <script src="./dom.js" defer></script>
@@ -32,6 +32,7 @@
   <script src="./skill-guides.js" defer></script>
   <script src="./schedule.js" defer></script>
   <script src="./store.js" defer></script>
+  <script src="./github-evidence.js" defer></script>
   <script src="./plan-model.js" defer></script>
   <script src="./shell.js" defer></script>
   <script src="./bridge.js" defer></script>
@@ -42,6 +43,9 @@
   <script src="./posting-match.js" defer></script>
   <script src="./jobs-store.js" defer></script>
   <script src="./jobs.js" defer></script>
+  <script src="./portfolio-codec.js" defer></script>
+  <script src="./portfolio-page.js" defer></script>
+  <script src="./portfolio-model.js" defer></script>
   <script src="./portfolio.js" defer></script>
   <script src="./interview.js" defer></script>
   <script src="./resume-import.js" defer></script>
@@ -93,7 +97,7 @@
     <nav class="nav" aria-label="Workspace">
       <a href="#/plan" data-view="plan"><svg class="icon" aria-hidden="true"><use href="#i-plan"/></svg>Career plan</a>
       <a href="#/jobs" data-view="jobs"><svg class="icon" aria-hidden="true"><use href="#i-jobs"/></svg>Jobs</a>
-      <a href="#/portfolio" data-view="portfolio"><svg class="icon" aria-hidden="true"><use href="#i-portfolio"/></svg>Portfolio &amp; résumé</a>
+      <a href="#/portfolio" data-view="portfolio"><svg class="icon" aria-hidden="true"><use href="#i-portfolio"/></svg>Portfolio</a>
       <a href="#/resume" data-view="resume"><svg class="icon" aria-hidden="true"><use href="#i-resume"/></svg>Résumé</a>
       <a href="#/interview" data-view="interview"><svg class="icon" aria-hidden="true"><use href="#i-interview"/></svg>Interview prep</a>
     </nav>
@@ -322,53 +326,127 @@
       </div>
     </section>
 
-    <section id="showcase" hidden aria-label="Portfolio and résumé">
-      <div class="empty-state" id="showcase-empty">
-        <h2>Nothing to show yet</h2>
-        <p id="showcase-empty-text"></p>
-        <div class="actions"><a class="button primary" href="#/plan">Go to Career plan</a></div>
+    <section id="showcase" class="composer" data-pane="edit" hidden aria-label="Portfolio">
+      <div class="tabs composer-switch" role="group" aria-label="Portfolio parts">
+        <button type="button" class="tab" data-pane-button="edit" aria-pressed="true">Edit</button>
+        <button type="button" class="tab" data-pane-button="result" aria-pressed="false">Preview and share</button>
       </div>
-      <div class="career-columns" id="showcase-content" hidden>
-        <section class="panel career-panel" aria-labelledby="portfolio-title">
-          <h2 id="portfolio-title">Project portfolio</h2>
-          <p class="help">Choose public repositories to include. GitHub language and topic labels describe each repository.</p>
-          <div class="career-actions">
-            <button type="button" class="button" id="portfolio-download">Download portfolio text</button>
-            <button type="button" class="button" id="portfolio-print">Print / save portfolio PDF</button>
-            <a href="#resume-title">View résumé</a>
+      <p class="notice" id="portfolio-problem" data-tone="warn" role="alert" hidden></p>
+
+      <div class="composer-edit">
+        <div class="notice composer-next" id="portfolio-next" data-tone="next" hidden>
+          <p id="portfolio-next-text"></p>
+          <button type="button" class="text-button" id="portfolio-next-action"></button>
+        </div>
+
+        <section class="panel" aria-labelledby="portfolio-title">
+          <div class="panel-header">
+            <h2 id="portfolio-title" tabindex="-1">Projects on your page</h2>
+            <span class="chip" id="portfolio-count"></span>
           </div>
-          <ul id="portfolio-projects" class="career-list"></ul>
-          <details id="portfolio-more" hidden>
-            <summary></summary>
-            <ul id="portfolio-additional" class="career-list"></ul>
-          </details>
-          <section id="portfolio-share" aria-labelledby="share-title">
-            <h3 id="share-title">Share a public portfolio</h3>
-            <p class="help" id="share-terms">The link contains only the selected GitHub repository addresses. Anyone with the link can open it. Shared copies keep their original selection.</p>
-            <ul id="share-selection" aria-label="Repositories included in the link" hidden></ul>
-            <p id="share-status" class="help" role="status"></p>
-            <button type="button" class="button primary" id="share-create" aria-describedby="share-terms share-status" disabled>Create public link</button>
-            <div id="share-result" hidden>
-              <label for="share-url">Public portfolio link</label>
-              <input type="text" id="share-url" readonly autocomplete="off" spellcheck="false">
-              <div class="career-actions">
-                <button type="button" id="share-copy" class="button">Copy link</button>
-                <a id="share-preview" target="_blank" rel="noopener noreferrer">Open visitor view <span class="visually-hidden">(opens in a new tab)</span></a>
-              </div>
-              <p id="share-feedback" class="help" role="status"></p>
+          <p class="help" id="portfolio-example">People read your notes first. A good one: “Rebuilt the search so it works offline. Results appear as you type, even on a slow connection.”</p>
+          <ol id="portfolio-projects" class="pf-chosen" aria-labelledby="portfolio-title"></ol>
+        </section>
+
+        <section class="panel" aria-labelledby="repos-title">
+          <h2 id="repos-title" tabindex="-1">Choose projects</h2>
+          <div id="repos-source" class="repos-source" hidden>
+            <p id="repos-note" class="help"></p>
+            <button type="button" class="text-button" id="repos-refresh">Fetch again</button>
+            <button type="button" class="text-button" id="repos-change" aria-expanded="false" aria-controls="repos-account">Change account</button>
+          </div>
+          <form id="repos-account" class="repos-account" hidden>
+            <p id="repos-intro"></p>
+            <div class="repos-fields">
+              <label>GitHub account
+                <input id="repos-user" type="text" maxlength="39" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="repos-help" required>
+              </label>
+              <label id="repos-role-field">Role you are aiming for
+                <select id="repos-role" required></select>
+              </label>
+              <button type="submit" class="button primary" id="repos-fetch">Fetch from GitHub</button>
             </div>
-          </section>
-        </section>
-        <section class="panel career-panel" aria-labelledby="resume-title">
-          <h2 id="resume-title" tabindex="-1">Project résumé</h2>
-          <p class="help">Review the selected projects and explain your own contribution before applying.</p>
-          <div id="career-resume"></div>
-          <div class="career-actions">
-            <button type="button" class="button" id="career-download">Download résumé text</button>
-            <button type="button" class="button" id="career-print">Print / save résumé PDF</button>
+            <p class="help" id="repos-help"></p>
+          </form>
+          <p id="repos-status" class="repos-status" role="status"></p>
+          <div id="repos-filters" class="repos-filters" hidden>
+            <label class="repos-search"><span class="visually-hidden">Search repositories</span>
+              <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+              <input id="repos-query" type="search" placeholder="Search by name or topic" autocomplete="off" spellcheck="false">
+            </label>
+            <label>Language <select id="repos-language"></select></label>
+            <label>Sort by <select id="repos-sort"></select></label>
           </div>
-          <p class="help" id="career-export-status" role="status"></p>
+          <ul id="repos-list" class="repos-list" aria-label="Repositories to choose from"></ul>
+          <p id="repos-empty" class="help" hidden></p>
+          <button type="button" class="button quiet" id="repos-more" hidden></button>
+          <form id="repos-add" class="repos-add" novalidate>
+            <label for="repos-ref">Add a public repository by address</label>
+            <p class="help" id="repos-add-help">For team or open source projects outside your account.</p>
+            <div>
+              <input id="repos-ref" type="text" placeholder="owner/name" maxlength="300" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="repos-add-help repos-add-error">
+              <button type="submit" class="button">Add</button>
+            </div>
+            <p class="pf-error" id="repos-add-error" role="alert"></p>
+          </form>
         </section>
+
+        <section class="panel pf-about" aria-labelledby="portfolio-about-title">
+          <div class="panel-header">
+            <h2 id="portfolio-about-title">About you</h2>
+            <button type="button" class="text-button" id="portfolio-from-resume" hidden>Copy from my résumé</button>
+          </div>
+          <label>Display name
+            <input id="portfolio-name" type="text" autocomplete="name" spellcheck="false">
+          </label>
+          <label>One-line headline
+            <input id="portfolio-headline" type="text" autocomplete="off" placeholder="Frontend developer who makes slow pages fast">
+          </label>
+          <div>
+            <div class="pf-label-row"><label for="portfolio-about">Short introduction</label><span class="help pf-counter" id="portfolio-about-count"></span></div>
+            <textarea id="portfolio-about" rows="4" autocomplete="off" aria-describedby="portfolio-about-count" placeholder="What you have worked on, and what you want to do next"></textarea>
+          </div>
+          <fieldset id="portfolio-links">
+            <legend>Links <span class="help">Up to three, such as your site or LinkedIn</span></legend>
+          </fieldset>
+        </section>
+      </div>
+
+      <div class="composer-result">
+        <section class="panel pf-share" id="portfolio-share" aria-labelledby="share-title">
+          <div class="pf-share-head">
+            <h2 id="share-title">Share this page</h2>
+            <button type="button" class="button primary" id="share-create" aria-describedby="share-terms share-status" disabled><svg class="icon" aria-hidden="true"><use href="#i-link"/></svg>Create public link</button>
+          </div>
+          <p id="share-terms"></p>
+          <div id="share-room" class="pf-share-room" hidden>
+            <progress class="meter" id="share-meter" aria-label="Space used in the link"></progress>
+            <p class="help" id="share-room-text"></p>
+          </div>
+          <p id="share-status" class="help" role="status"></p>
+          <div id="share-result" class="pf-share-result" hidden>
+            <label for="share-url" class="visually-hidden">Public portfolio link</label>
+            <input type="text" id="share-url" readonly autocomplete="off" spellcheck="false">
+            <button type="button" id="share-copy" class="button"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>Copy link</button>
+            <a id="share-preview" class="button" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#i-external"/></svg>Open preview<span class="visually-hidden"> (opens in a new tab)</span></a>
+          </div>
+          <p id="share-feedback" class="help" role="status"></p>
+          <div class="pf-share-files">
+            <button type="button" class="text-button" id="portfolio-print">Print or save as PDF</button>
+            <button type="button" class="text-button" id="portfolio-download">Download as text</button>
+            <a href="#/resume">Build a résumé</a>
+          </div>
+          <p class="help" id="portfolio-export-status" role="status"></p>
+        </section>
+
+        <div class="pf-preview">
+          <div class="pf-preview-head">
+            <h2 id="portfolio-preview-title">Preview</h2>
+            <button type="button" class="text-button" id="portfolio-preview-load">Load details from GitHub</button>
+          </div>
+          <p class="help" id="portfolio-preview-note" role="status"></p>
+          <div class="pf-preview-page" id="portfolio-preview" role="region" aria-labelledby="portfolio-preview-title" tabindex="0"></div>
+        </div>
       </div>
     </section>
 
