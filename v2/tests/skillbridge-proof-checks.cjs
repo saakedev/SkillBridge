@@ -54,40 +54,48 @@ async function plan(page, host) {
 
 const milestone = (page, name) => page.locator('#milestones > li').filter({ has: page.getByRole('heading', { name }) });
 
+async function openMilestone(page, name) {
+  const toggle = milestone(page, name).getByRole('button', { name, expanded: false }).first();
+  if (await toggle.count()) await toggle.click();
+  return milestone(page, name).locator('.proof-check');
+}
+
 scenario('proof checks read README, files and languages and link each criterion to its evidence', async (page, host) => {
   const requests = await mockGitHub(page);
   await plan(page, host);
   assert.equal(await page.locator('.proof-check').count(), 0);
   await page.getByRole('button', { name: 'Check proof in repositories' }).click();
-  await page.locator('#proof-status', { hasText: /Checked 2 repositories · 4 of 5 proof criteria fully met/ }).waitFor();
+  await page.locator('#proof-status', { hasText: /Checked 2 repositories on .* 4 of 5 skills show every sign/ }).waitFor();
   assert.equal(requests.length, 6);
 
-  const docker = milestone(page, /Docker/).locator('.proof-check');
-  assert.match(await docker.innerText(), /all 2 signals in service \(last push 2026-11-01\)/);
+  const docker = await openMilestone(page, /^Docker$/);
+  assert.match(await docker.innerText(), /2 of 2 signs in service, last push on 1 November 2026/);
   assert.equal(await docker.getByRole('link', { name: 'Dockerfile' }).getAttribute('href'),
     'https://github.com/fixture-proof/service/blob/HEAD/Dockerfile');
   assert.equal(await docker.getByRole('link', { name: /README mentions/ }).getAttribute('href'),
     'https://github.com/fixture-proof/service/blob/HEAD/README.md');
-  const python = milestone(page, /Python/).locator('.proof-check');
+  const python = await openMilestone(page, /^Python$/);
   assert.equal(await python.getByRole('link', { name: 'tests' }).getAttribute('href'),
     'https://github.com/fixture-proof/reports/tree/HEAD/tests');
-  const sql = milestone(page, /SQL/).locator('.proof-check');
+  const sql = await openMilestone(page, /^SQL$/);
   assert.equal(await sql.getAttribute('data-status'), 'none');
-  assert.match(await sql.innerText(), /Missing · Schema or query files/);
-  assert.match(await page.locator('#skill-coverage').innerText(), /API design[\s\S]*service[\s\S]*Proof check/);
+  assert.match(await sql.innerText(), /Missing:\s*Schema or query files/);
+  assert.match(await page.locator('#skill-coverage').innerText(), /API design\s*service/);
+  await openMilestone(page, /^API design$/);
+  assert.match(await milestone(page, /^API design$/).locator('.evidence-sources').innerText(), /service\s*Proof check: every sign found/);
 
   const downloaded = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download plan text' }).click();
-  assert.match(await readFile(await (await downloaded).path(), 'utf8'), /Proof check · all 2 signals in service/);
+  assert.match(await readFile(await (await downloaded).path(), 'utf8'), /Proof check: 2 of 2 signs in service/);
 
   // Saved with the evidence: a reload shows it, and an unchanged repository is not fetched again.
   await page.reload();
-  await milestone(page, /Docker/).locator('.proof-check').waitFor();
+  await (await openMilestone(page, /^Docker$/)).waitFor();
   await page.getByRole('button', { name: 'Refresh GitHub evidence' }).click();
-  await page.locator('#github-status', { hasText: /eligible public repositories/ }).waitFor();
+  await page.locator('#coverage-summary', { hasText: /From 2 public repositories/ }).waitFor();
   assert.equal(await page.locator('.proof-check').count(), 5);
   await page.getByRole('button', { name: 'Check proof in repositories' }).click();
-  await page.locator('#check-proof:not([disabled])').waitFor();
+  await page.locator('#check-proof:not([aria-disabled])').waitFor();
   assert.equal(requests.length, 6);
 });
 
@@ -98,6 +106,6 @@ scenario('a GitHub rate limit stops the proof check and keeps what was read', as
   await page.locator('#proof-status', { hasText: /rate limit was reached/ }).waitFor();
   assert.match(await page.locator('#proof-status').innerText(), /Try again after/);
   assert.match(await page.locator('#proof-status').innerText(), /Checked 1 repository/);
-  assert.match(await milestone(page, /Docker/).locator('.proof-check').innerText(), /all 2 signals in service/);
+  assert.match(await (await openMilestone(page, /^Docker$/)).innerText(), /2 of 2 signs in service/);
   assert.ok(requests.some(path => path.includes('/reports/')));
 });
