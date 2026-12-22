@@ -21,7 +21,7 @@
   const maxChars = 12000000;
   const maxKeys = 200;
   const keyShape = /^skillbridge-[a-z\d][a-z\d:._-]{0,99}$/i;
-  // career.js keeps the plan under a generation so that a cleared plan cannot
+  // store.js keeps the plan under a generation so that a cleared plan cannot
   // come back from an old tab. A backup holds only the current one, under the
   // plain key.
   const careerKey = 'skillbridge-career-v2';
@@ -39,21 +39,28 @@
 
   // ---- What each known item must look like ---------------------------------
 
-  // Facts that career.js reads without checking them again.
+  // Facts that career-data.js reads without checking them again.
   function validProof(proof) {
     return isObject(proof) && optional(proof.repos, repos => every(repos, facts => isObject(facts) &&
       optional(facts.pushedAt, isText) && optional(facts.readmePath, isText) && optional(facts.languages, isObject) &&
       optional(facts.files, files => Array.isArray(files) && files.every(file => isObject(file) && isText(file.name)))));
   }
 
+  // Kept per plan: lists of names, and one text per skill. Ticked steps are a
+  // list per skill.
+  const skillLists = ['progress', 'selections', 'order'];
+  const skillTexts = ['nextSteps', 'proofs', 'finished'];
+
   function validCareer(plan) {
     const texts = value => Array.isArray(value) && value.every(isText);
     return isObject(plan) &&
       optional(plan.profile, profile => isObject(profile) && isText(profile.role) && isText(profile.username) &&
-        optional(profile.hours, Number.isFinite) && optional(profile.goal, isText)) &&
-      ['evidence', 'progress', 'selections', 'nextSteps'].every(key => plan[key] === undefined || isObject(plan[key])) &&
-      every(plan.progress ?? {}, texts) && every(plan.selections ?? {}, texts) &&
-      every(plan.nextSteps ?? {}, steps => every(steps, isText)) &&
+        optional(profile.hours, Number.isFinite) && ['goal', 'start', 'customTitle'].every(key => optional(profile[key], isText)) &&
+        ['skills', 'extraSkills', 'hiddenSkills'].every(key => optional(profile[key], texts))) &&
+      ['evidence', ...skillLists, ...skillTexts, 'steps'].every(key => plan[key] === undefined || isObject(plan[key])) &&
+      skillLists.every(name => every(plan[name] ?? {}, texts)) &&
+      skillTexts.every(name => every(plan[name] ?? {}, entries => every(entries, isText))) &&
+      every(plan.steps ?? {}, entries => every(entries, texts)) &&
       every(plan.evidence ?? {}, entry => isObject(entry) && optional(entry.repos, Array.isArray) &&
         optional(entry.message, isText) && optional(entry.proof, validProof));
   }
@@ -61,7 +68,8 @@
   function describeCareer({ profile, progress = {} }) {
     if (!profile) return 'Career plan: not started';
     const titles = typeof careerRoles === 'undefined' ? {} : careerRoles;
-    const title = Object.hasOwn(titles, profile.role) ? titles[profile.role].title : label(profile.role.replace(/-/g, ' '));
+    const title = Object.hasOwn(titles, profile.role) ? titles[profile.role].title
+      : label(profile.role === 'custom' && profile.customTitle || profile.role.replace(/-/g, ' '));
     const done = progress[profile.role + ':' + profile.username] ?? [];
     return 'Career plan: ' + title + ', ' + plural(new Set(done).size, 'milestone') + ' complete';
   }
@@ -255,7 +263,7 @@
         ? 'This browser could not save the backup. Your current data has not been changed.'
         : 'This browser could not save the backup, and some of your current data may be missing. Keep the backup file.' };
     };
-    // career.js saves under the same lock, so neither write lands inside the other.
+    // store.js saves under the same lock, so neither write lands inside the other.
     const locks = globalThis.navigator?.locks;
     return locks ? locks.request(careerKey, commit) : commit();
   }

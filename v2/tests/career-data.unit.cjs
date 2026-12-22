@@ -60,12 +60,14 @@ test('no GitHub topic or language counts for two skills', () => {
   }
 });
 
-test('every role is offered in the form', () => {
+// The form is built from these groups. skillbridge-plan.cjs checks the finished page.
+test('every role is placed in a group of the setup form', () => {
   const { roles } = load();
   for (const role of ['mobile', 'devops', 'ml-engineer', 'android', 'ios', 'java', 'dotnet', 'data-engineer', 'qa', 'security']) assert.ok(Object.hasOwn(roles, role), role);
-  const html = readFileSync(path.join(app, 'index.html'), 'utf8');
-  const options = [...html.matchAll(/<option value="([^"]+)">/g)].map(match => match[1]);
-  assert.deepEqual(options.sort(), Object.keys(roles).sort());
+  const source = readFileSync(path.join(app, 'plan-setup.js'), 'utf8');
+  const groups = source.slice(source.indexOf('const groups = ['), source.indexOf('  ];'));
+  const listed = [...groups.matchAll(/\['[^']+', \[([^\]]+)\]\]/g)].flatMap(([, list]) => [...list.matchAll(/'([^']+)'/g)].map(([, role]) => role));
+  assert.deepEqual(listed.sort(), Object.keys(roles).sort());
 });
 
 test('new roles recognise their GitHub languages and topics', () => {

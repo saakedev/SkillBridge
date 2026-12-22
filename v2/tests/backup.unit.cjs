@@ -1,5 +1,5 @@
 // Node-only tests of the backup file: what goes in, which files are refused,
-// and that a restore is all or nothing under career.js's generation scheme.
+// and that a restore is all or nothing under store.js's generation scheme.
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
@@ -41,12 +41,16 @@ function load(initial = {}, { quota = Infinity, locks } = {}) {
 }
 
 const plan = {
-  profile: { role: 'frontend', hours: 5, username: 'ada', goal: 'Junior role' },
+  profile: { role: 'frontend', hours: 5, username: 'ada', goal: 'Junior role', start: '2026-12-01', extraSkills: ['docker'], hiddenSkills: ['typescript'] },
   evidence: { ada: { status: 'snapshot', fetchedAt: '2026-12-01T00:00:00.000Z', startedAt: 1, repos: [{ name: 'site', language: 'CSS', topics: [] }],
     proof: { checkedAt: '2026-12-01T00:00:00.000Z', message: '', resetAt: '', repos: { site: { pushedAt: '', files: [{ name: 'index.html', type: 'file' }], readme: '', readmePath: '', languages: { CSS: 1 } } } } } },
   progress: { 'frontend:ada': ['html', 'css', 'react'], 'backend:ada': ['sql'] },
   selections: { 'frontend:ada': ['site'] },
   nextSteps: { 'frontend:ada': { react: 'Finish the list' } },
+  steps: { 'frontend:ada': { react: ['state-plan', 'build'] } },
+  proofs: { 'frontend:ada': { html: 'https://github.com/ada/site' } },
+  finished: { 'frontend:ada': { html: '2026-12-20' } },
+  order: { 'frontend:ada': ['typescript', 'javascript'] },
 };
 const interview = { version: 1, requirements: 'SQL\n\nTesting', resume: 'Built it', rows: [{ key: 'sql', notes: 'Story' }, { key: 'testing', notes: ' ' }], archive: [], active: 0 };
 const resume = { version: 1, basics: { name: 'Ada\u202e Lovelace' }, experience: [{}, {}], projects: [{}] };
@@ -143,8 +147,20 @@ test('inspect refuses plans that would break the career page', () => {
     { profile: { role: 1, username: 'a' } }, { profile: { role: 'frontend', username: 'a', goal: {} } },
     { evidence: { ada: { proof: { repos: { site: { files: [null] } } } } } }, { evidence: { ada: { proof: { repos: { site: { pushedAt: 5 } } } } } },
     { evidence: { ada: { proof: { repos: { site: { readmePath: 5 } } } } } },
+    { steps: { a: ['x'] } }, { steps: { a: { html: 'outline' } } }, { steps: { a: { html: [1] } } }, { proofs: { a: { html: {} } } }, { proofs: [] },
+    { finished: { a: { html: 5 } } }, { order: { a: 'html' } }, { order: 1 }, { profile: { role: 'custom', username: '', skills: 'html' } },
+    { profile: { role: 'frontend', username: 'a', start: 5 } }, { profile: { role: 'frontend', username: 'a', extraSkills: [1] } },
   ];
   for (const change of broken) assert.match(check(change).error ?? '', /career plan in this backup is damaged/, JSON.stringify(change));
+});
+
+test('inspect accepts plans from before steps, dates and own skills, and names a custom plan', () => {
+  const { backup } = load();
+  const { profile, evidence, progress, selections, nextSteps } = plan;
+  const old = { profile: { role: profile.role, hours: 5, username: 'ada', goal: '' }, evidence, progress, selections, nextSteps };
+  assert.equal(backup.inspect(fileOf({ 'skillbridge-career-v2': JSON.stringify(old) })).ok, true);
+  const custom = { profile: { role: 'custom', customTitle: 'Support engineer', skills: ['sql'], hours: 3, username: '', goal: '' }, progress: { 'custom:': ['sql'] } };
+  assert.deepEqual(plain(backup.inspect(fileOf({ 'skillbridge-career-v2': JSON.stringify(custom) })).summary), ['Career plan: Support engineer, 1 milestone complete']);
 });
 
 test('restore replaces everything and switches the plan to a new generation', async () => {
@@ -210,7 +226,7 @@ test('bad files and unknown modes change nothing, and blocked storage is reporte
   assert.deepEqual([result.ok, result.unchanged], [false, true]);
 });
 
-test('restore waits for the lock career.js saves under', async () => {
+test('restore waits for the lock store.js saves under', async () => {
   const names = [];
   const target = load(full, { locks: { request: async (name, work) => {
     names.push(name);

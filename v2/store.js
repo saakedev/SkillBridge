@@ -10,7 +10,15 @@ window.SkillBridgeStore = (() => {
   const generationKey = storageKey + ':generation';
   const stateKey = value => storageKey + ':' + value;
   const unreadable = 'Saved career data could not be read in this browser.';
-  const blank = () => ({ profile: null, evidence: {}, progress: {}, selections: {}, nextSteps: {} });
+  // Everything but `evidence` (by GitHub username) is kept per plan, see planKey():
+  // progress: done skills in the order they were finished; finished: when;
+  // steps: ticked step ids; proofs: a link per skill; nextSteps: notes per skill;
+  // order: the open milestones in the order the person chose; selections: repositories.
+  const blank = () => ({
+    profile: null, evidence: {}, progress: {}, finished: {}, steps: {}, proofs: {}, nextSteps: {}, order: {}, selections: {},
+  });
+  const maxSkills = 12;
+  const maxNote = 2000;
   let state = blank();
   let generation = 'initial';
   let savedText = null;
@@ -27,20 +35,72 @@ window.SkillBridgeStore = (() => {
     return { epoch, raw };
   }
 
-  // A custom plan lists its own skills; every other role takes them from the catalogue.
-  function validRole(profile) {
-    if (profile.role !== 'custom') return Object.hasOwn(careerRoles, profile.role);
-    return Array.isArray(profile.skills) && profile.skills.length > 0 && profile.skills.length <= 12 &&
-      profile.skills.every(key => typeof key === 'string' && Object.hasOwn(careerSkills, key));
+  // ---- Checking saved data --------------------------------------------------
+
+  const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+  const isSkill = key => typeof key === 'string' && Object.hasOwn(careerSkills, key);
+  const skillList = value => Array.isArray(value) ? [...new Set(value.filter(isSkill))] : [];
+  const textOf = (value, limit) => typeof value === 'string' ? value.slice(0, limit) : '';
+  const isDay = value => typeof value === 'string' && /^20\d{2}-\d{2}-\d{2}$/.test(value) &&
+    Number.isFinite(Date.parse(value)) && new Date(value).toISOString().startsWith(value);
+
+  // A web address people can open safely: https only, no name or password in it.
+  function cleanLink(value) {
+    if (typeof value !== 'string' || value.length > 500) return '';
+    try {
+      const url = new URL(value);
+      return url.protocol === 'https:' && !url.username && !url.password ? url.href : '';
+    } catch {
+      return '';
+    }
   }
+
+  // The profile with every field checked and in a fixed order, or null when it
+  // can't be used. A custom plan lists its own skills; every other role takes them
+  // from the catalogue, plus extraSkills and minus hiddenSkills.
+  function cleanProfile(profile) {
+    if (!isRecord(profile) || typeof profile.role !== 'string' || typeof profile.username !== 'string' ||
+        (profile.username && !githubName.test(profile.username))) return null;
+    const { role, username, hours } = profile;
+    const clean = { role, hours: Number.isFinite(hours) && hours >= 1 && hours <= 40 ? hours : 5, username, goal: textOf(profile.goal, 160) };
+    if (isDay(profile.start)) clean.start = profile.start;
+    if (role === 'custom') {
+      clean.customTitle = textOf(profile.customTitle, 60).trim();
+      clean.skills = skillList(profile.skills).slice(0, maxSkills);
+      return clean.skills.length ? clean : null;
+    }
+    if (!Object.hasOwn(careerRoles, role)) return null;
+    const base = careerRoles[role].skills;
+    const hidden = skillList(profile.hiddenSkills).filter(key => base.includes(key));
+    const extra = skillList(profile.extraSkills).filter(key => !base.includes(key)).slice(0, maxSkills - base.length + hidden.length);
+    if (extra.length) clean.extraSkills = extra;
+    if (hidden.length && hidden.length < base.length + extra.length) clean.hiddenSkills = hidden;
+    return clean;
+  }
+
+  const perPlan = (saved, read) => isRecord(saved)
+    ? Object.fromEntries(Object.entries(saved).map(([plan, value]) => [plan, read(value)])) : {};
+  const perSkill = read => value => isRecord(value)
+    ? Object.fromEntries(Object.entries(value).filter(([key]) => isSkill(key)).map(([key, entry]) => [key, read(entry)])
+      .filter(([, entry]) => entry?.length)) : {};
+  const stringList = value => Array.isArray(value) ? value.filter(entry => typeof entry === 'string') : [];
 
   function decode(raw) {
     try {
       const saved = JSON.parse(raw);
-      const profile = saved?.profile;
-      if (profile && validRole(profile) &&
-          typeof profile.username === 'string' && (!profile.username || githubName.test(profile.username))) {
-        return { ...blank(), ...saved };
+      const profile = cleanProfile(saved?.profile);
+      if (profile) {
+        return {
+          ...blank(), ...saved, profile,
+          evidence: isRecord(saved.evidence) ? saved.evidence : {},
+          progress: perPlan(saved.progress, skillList),
+          finished: perPlan(saved.finished, perSkill(day => isDay(day) ? day : '')),
+          steps: perPlan(saved.steps, perSkill(ids => stringList(ids).slice(0, 20))),
+          proofs: perPlan(saved.proofs, perSkill(cleanLink)),
+          nextSteps: perPlan(saved.nextSteps, perSkill(note => textOf(note, maxNote))),
+          order: perPlan(saved.order, skillList),
+          selections: perPlan(saved.selections, stringList),
+        };
       }
     } catch {
       message = unreadable;
@@ -156,16 +216,88 @@ window.SkillBridgeStore = (() => {
   });
   window.addEventListener('pageshow', sync);
 
+  // ---- Changing the plan ---------------------------------------------------
+
+  const planKey = (profile = state.profile) => profile.role + ':' + profile.username;
+
+  // Milestones belong to the person and the role. Adding, fixing or removing the
+  // GitHub username must not lose them, unless that name already has its own.
+  function carryOver(current, from, to) {
+    const kept = ['progress', 'finished', 'steps', 'proofs', 'nextSteps', 'order'].map(name => current[name]);
+    if (from === to || kept.some(plans => plans[to] && Object.keys(plans[to]).length)) return;
+    for (const plans of kept) {
+      if (!plans[from]) continue;
+      plans[to] = plans[from];
+      delete plans[from];
+    }
+  }
+
+  // Saves a new or edited profile. Skills added or removed by hand stay while the role does.
+  function saveProfile(values) {
+    if (!cleanProfile(values)) return Promise.resolve(false);
+    return save(current => {
+      const before = current.profile;
+      const same = before?.role === values.role;
+      current.profile = cleanProfile(same && values.role !== 'custom'
+        ? { ...values, extraSkills: before.extraSkills, hiddenSkills: before.hiddenSkills } : values);
+      if (same) carryOver(current, planKey(before), planKey(current.profile));
+    });
+  }
+
+  // Changes the current plan's own data. Calls the edit off when another tab has
+  // switched to a different plan meanwhile.
+  function savePlan(change) {
+    if (!state.profile) return Promise.resolve(false);
+    const id = planKey();
+    return save(current => current.profile && planKey(current.profile) === id ? change(current, id) : false);
+  }
+
+  function withSkills(profile, skills) {
+    if (profile.role === 'custom') return cleanProfile({ ...profile, skills });
+    const base = careerRoles[profile.role].skills;
+    return cleanProfile({ ...profile, extraSkills: skills.filter(key => !base.includes(key)), hiddenSkills: base.filter(key => !skills.includes(key)) });
+  }
+
+  // Adds skills to the current plan. Resolves to the keys that were added, which
+  // is empty when there is no plan, all are in it already or it holds maxSkills.
+  async function addSkills(keys) {
+    let added = [];
+    const written = await save(current => {
+      if (!current.profile) return false;
+      const { skills } = roleOf(current.profile);
+      added = skillList(keys).filter(key => !skills.includes(key)).slice(0, Math.max(0, maxSkills - skills.length));
+      if (!added.length) return false;
+      current.profile = withSkills(current.profile, [...skills, ...added]);
+    });
+    if (!written) return [];
+    notify({ cleared: false, userChanged: false, profileChanged: true });
+    return added;
+  }
+
+  // Takes a skill out of the current plan. Its steps, notes and proof stay saved in
+  // case it comes back. A plan keeps at least one skill.
+  async function removeSkill(key) {
+    const written = await save(current => {
+      const skills = current.profile ? roleOf(current.profile).skills : [];
+      if (skills.length < 2 || !skills.includes(key)) return false;
+      current.profile = withSkills(current.profile, skills.filter(skill => skill !== key));
+    });
+    if (written) notify({ cleared: false, userChanged: false, profileChanged: true });
+    return written;
+  }
+
   // ---- Reading the state ---------------------------------------------------
 
   function roleOf(profile = state.profile) {
     if (!profile) return null;
-    if (profile.role !== 'custom') return careerRoles[profile.role];
-    const title = typeof profile.customTitle === 'string' ? profile.customTitle.trim().slice(0, 60) : '';
-    return { title: title || 'Custom plan', project: 'project of your choice', skills: profile.skills };
+    if (profile.role === 'custom') {
+      return { title: profile.customTitle || 'Custom plan', project: 'project of your choice', skills: profile.skills };
+    }
+    const role = careerRoles[profile.role];
+    const { extraSkills = [], hiddenSkills = [] } = profile;
+    if (!extraSkills.length && !hiddenSkills.length) return role;
+    return { ...role, skills: [...role.skills.filter(key => !hiddenSkills.includes(key)), ...extraSkills] };
   }
-
-  const planKey = (profile = state.profile) => profile.role + ':' + profile.username;
 
   function evidenceState(current = state, username = current.profile?.username) {
     return username && Object.hasOwn(current.evidence, username) ? current.evidence[username] : null;
@@ -219,7 +351,7 @@ window.SkillBridgeStore = (() => {
     const name = Object.keys(languages).find(language => careerSkills[key][1].includes(language.toLowerCase()));
     if (name) return 'GitHub languages · ' + name;
     const signals = proofSignals(key, facts);
-    return signals.length && signals.every(signal => signal.found) ? 'Proof check · all signals found' : '';
+    return signals.length && signals.every(signal => signal.found) ? 'Proof check · every sign found' : '';
   }
 
   // Each skill of the plan with the public repositories that show a signal for it.
@@ -264,8 +396,9 @@ window.SkillBridgeStore = (() => {
     subscribe: listener => { listeners.add(listener); },
     onMessage: listener => { messageListeners.add(listener); },
     // Tells every view to re-render after a change made in this tab.
-    changed: () => notify({ cleared: false, userChanged: false, profileChanged: false }),
-    sync, save, reset, roleOf, planKey, evidenceState, snapshot, snapshotNote, proofState,
+    changed: ({ profileChanged = false } = {}) => notify({ cleared: false, userChanged: false, profileChanged }),
+    maxSkills, maxNote, cleanLink,
+    sync, save, saveProfile, savePlan, addSkills, removeSkill, reset, roleOf, planKey, evidenceState, snapshot, snapshotNote, proofState,
     skillSignal, assessment, rankedRepos, selectedProjects,
   };
 })();
