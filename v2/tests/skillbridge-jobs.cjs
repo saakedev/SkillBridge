@@ -2,7 +2,7 @@
 // fit, spreadsheet files, small screens and two open tabs. Companies are invented.
 const assert = require('node:assert/strict');
 const { readFile } = require('node:fs/promises');
-const { suite, until } = require('./lib/harness.js');
+const { suite, until, settles } = require('./lib/harness.js');
 
 const { scenario } = suite();
 const key = 'skillbridge-jobs-v1';
@@ -57,7 +57,7 @@ Nice to have
 scenario('the first visit offers a sample, reads it and opens the saved job', async (page, host) => {
   await page.goto(host.url);
   await page.getByRole('link', { name: 'Jobs', exact: true }).click();
-  assert.equal(await heading(page), 'Jobs');
+  await settles(() => heading(page), 'Jobs');
   await page.getByRole('heading', { name: 'Start with a job you found' }).waitFor();
   await page.getByRole('button', { name: 'Try it with a sample posting' }).click();
   assert.equal(await page.locator('#job-title').inputValue(), 'Frontend Engineer');
@@ -65,7 +65,7 @@ scenario('the first visit offers a sample, reads it and opens the saved job', as
   assert.equal(await page.locator('#job-workplace').inputValue(), 'Hybrid');
   assert.equal(await page.locator('#job-salary').inputValue(), '£38,000 to £46,000 per year');
   await page.getByRole('button', { name: 'Save job' }).click();
-  assert.equal(await heading(page), 'Frontend Engineer');
+  await settles(() => heading(page), 'Frontend Engineer');
   assert.match(await page.evaluate(() => location.hash), /^#\/jobs\/[a-z]{10}$/);
   assert.equal(await page.title(), 'Frontend Engineer at Tarnside Ferries · SkillBridge');
   await page.getByText('This is the sample.').waitFor();
@@ -76,16 +76,16 @@ scenario('the first visit offers a sample, reads it and opens the saved job', as
   await page.goBack();
   await until(page, () => ['', '#/jobs'].includes(location.hash));
   await page.getByRole('link', { name: 'Jobs', exact: true }).click();
-  assert.deepEqual(await rows(page), ['Frontend Engineer']);
+  await settles(() => rows(page), ['Frontend Engineer']);
   await page.locator('.job-row a').click();
   await page.getByRole('button', { name: 'Remove the sample' }).click();
-  assert.equal(await heading(page), 'Jobs');
-  assert.deepEqual(await saved(page), []);
+  await settles(() => heading(page), 'Jobs');
+  await settles(() => saved(page), []);
 });
 
 scenario('a pasted posting fills the form, marks guesses and keeps what was typed', async (page, host) => {
   await page.goto(host.url + '#/jobs/add');
-  assert.equal(await heading(page), 'Add a job');
+  await settles(() => heading(page), 'Add a job');
   await page.locator('#job-company').fill('My own words');
   await page.locator('#job-posting').fill(posting);
   await until(page, () => document.getElementById('job-title').value === 'Backend developer');
@@ -99,14 +99,14 @@ scenario('a pasted posting fills the form, marks guesses and keeps what was type
   await page.locator('#job-company').fill('Harrow & Pike Ltd');
   assert.equal(await guess.isVisible(), false);
   // A skill that was read wrongly can be turned off.
-  await page.getByLabel('Docker', { exact: true }).uncheck();
+  await page.locator('#jobs').getByLabel('Docker', { exact: true }).uncheck();
   await page.locator('#job-url').fill('http://example.com/job');
   await page.getByRole('button', { name: 'Save job' }).click();
   await page.getByText('Use a full web address that starts with https://.').waitFor();
   assert.equal(await page.evaluate(() => document.activeElement.id), 'job-url');
   await page.locator('#job-url').fill('https://example.com/job');
-  await page.getByLabel('Where is it now?').selectOption('applied');
-  await page.getByLabel('Applied on').fill(day(-3));
+  await page.locator('#jobs').getByLabel('Where is it now?').selectOption('applied');
+  await page.locator('#jobs').getByLabel('Applied on').fill(day(-3));
   await page.getByRole('button', { name: 'Save job' }).click();
   await page.locator('.fit').waitFor();
   const [stored] = await saved(page);
@@ -120,16 +120,16 @@ scenario('a title and a company are enough, and a repeat is pointed out', async 
   await page.getByRole('link', { name: 'Add a job' }).click();
   await page.getByRole('button', { name: 'Save job' }).click();
   await page.getByText('Add a job title.').waitFor();
-  await page.getByLabel('Job title').fill('Web developer');
-  await page.getByLabel('Company').fill('Osier Health');
+  await page.locator('#jobs').getByLabel('Job title').fill('Web developer');
+  await page.locator('#jobs').getByLabel('Company').fill('Osier Health');
   await page.getByText('This looks like a job already on your list').waitFor();
-  await page.getByLabel('Job title').fill('Test engineer');
+  await page.locator('#jobs').getByLabel('Job title').fill('Test engineer');
   assert.equal(await page.locator('#job-duplicate').isVisible(), false);
   await page.keyboard.press('Enter');
   await page.getByText('See how you fit').waitFor();
-  assert.equal(await heading(page), 'Test engineer');
+  await settles(() => heading(page), 'Test engineer');
   await page.getByRole('link', { name: 'All jobs' }).click();
-  assert.deepEqual(await rows(page), ['Test engineer', 'Web Developer']);
+  await settles(() => rows(page), ['Test engineer', 'Web Developer']);
   // Focus returns to the row that was open.
   assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Test engineer');
 });
@@ -160,12 +160,12 @@ scenario('what is due comes first and can be finished, put off and undone', asyn
 scenario('a job moves with the keyboard, stays in sight and can be put back', async (page, host) => {
   await openWith(page, host, [job(1, { status: 'applied' }), job(2, { status: 'applied' }), job(3)]);
   await page.getByRole('button', { name: /^Applied/ }).click();
-  assert.deepEqual(await rows(page), ['Role 2', 'Role 1']);
-  const move = page.getByLabel('Stage of Role 1 at Company 1');
+  await settles(() => rows(page), ['Role 2', 'Role 1']);
+  const move = page.locator('#jobs').getByLabel('Stage of Role 1 at Company 1');
   await move.focus();
   await move.selectOption('interview');
   assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Stage of Role 1 at Company 1');
-  assert.deepEqual(await rows(page), ['Role 2', 'Role 1']);
+  await settles(() => rows(page), ['Role 2', 'Role 1']);
   assert.match(await page.getByRole('button', { name: /^Interview/ }).innerText(), /1/);
   // Arrow keys pass through the stages in between without leaving a trail.
   await page.keyboard.press('ArrowUp');
@@ -179,11 +179,11 @@ scenario('a job moves with the keyboard, stays in sight and can be put back', as
   assert.equal(await page.evaluate(() => document.activeElement.id), 'job-next-text');
   await page.goBack();
   await page.getByRole('button', { name: /^Open/ }).click();
-  await page.getByLabel('Stage of Role 2 at Company 2').selectOption('closed:silent');
+  await page.locator('#jobs').getByLabel('Stage of Role 2 at Company 2').selectOption('closed:silent');
   await page.getByText('Role 2 at Company 2: No reply.').waitFor();
   assert.equal((await saved(page)).find(item => item.id === letters(2)).outcome, 'silent');
   await page.getByRole('button', { name: /^Closed/ }).click();
-  assert.deepEqual(await rows(page), ['Role 2']);
+  await settles(() => rows(page), ['Role 2']);
   await page.getByRole('button', { name: 'Undo' }).click();
   await page.getByText('Nothing is closed yet.').waitFor();
 });
@@ -197,12 +197,12 @@ scenario('sixty jobs can be searched, filtered and sorted', async (page, host) =
   assert.equal(await page.locator('.job-row').count(), 40);
   assert.equal((await rows(page))[0], 'Role 11');
   await page.getByRole('heading', { name: 'No next step yet' }).waitFor();
-  await page.getByLabel('Sort by').selectOption('newest');
+  await page.locator('#jobs').getByLabel('Sort by').selectOption('newest');
   assert.equal((await rows(page))[0], 'Role 59');
   assert.equal(await page.getByRole('heading', { name: 'No next step yet' }).isVisible(), false);
-  await page.getByLabel('Search jobs').fill('priya');
-  assert.deepEqual(await rows(page), ['Role 31']);
-  await page.getByLabel('Search jobs').fill('zzz');
+  await page.locator('#jobs').getByLabel('Search jobs').fill('priya');
+  await settles(() => rows(page), ['Role 31']);
+  await page.locator('#jobs').getByLabel('Search jobs').fill('zzz');
   await page.getByText('No job matches “zzz” here.').waitFor();
   await page.getByRole('button', { name: 'Clear search' }).click();
   await page.getByRole('button', { name: /^Closed/ }).click();
@@ -216,8 +216,8 @@ scenario('a job page keeps the next step, notes, details and history', async (pa
   await page.getByRole('button', { name: 'Set next step' }).click();
   assert.match(await page.locator('.job-next').innerText(), /Follow up/);
   await page.locator('.job-next').getByRole('button', { name: 'Change' }).click();
-  await page.getByLabel('What', { exact: true }).fill('Interview; Priya');
-  await page.getByLabel('Time (optional)').fill('14:30');
+  await page.locator('#jobs').getByLabel('What', { exact: true }).fill('Interview; Priya');
+  await page.locator('#jobs').getByLabel('Time (optional)').fill('14:30');
   await page.getByRole('button', { name: 'Set next step' }).click();
   const [calendar] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Add to calendar' }).click()]);
   assert.equal(calendar.suggestedFilename(), 'role-1-at-company-1.ics');
@@ -225,7 +225,7 @@ scenario('a job page keeps the next step, notes, details and history', async (pa
   assert.match(event, new RegExp('DTSTART:' + day(7).replaceAll('-', '') + 'T143000\\r\\n'));
   assert.match(event, /SUMMARY:Interview\\; Priya: Role 1 at Company 1/);
 
-  await page.getByLabel('Notes', { exact: true }).fill('Two rounds <b>planned</b>');
+  await page.locator('#jobs').getByLabel('Notes', { exact: true }).fill('Two rounds <b>planned</b>');
   await page.getByRole('button', { name: 'Edit details' }).click();
   await page.locator('#edit-contactName').fill('Priya Raman');
   await page.locator('#edit-contactEmail').fill('not an address');
@@ -238,15 +238,15 @@ scenario('a job page keeps the next step, notes, details and history', async (pa
   assert.equal(await page.getByRole('link', { name: 'Open the posting' }).getAttribute('href'), 'https://jobs.example.com/1');
 
   await page.getByRole('button', { name: 'Edit the history' }).click();
-  await page.getByLabel('Day of “Applied”').fill(day(-3));
-  await page.getByLabel('Day of “Applied”').press('ArrowDown');
-  await page.getByLabel('Day of “Applied”').fill(day(-4));
+  await page.locator('#jobs').getByLabel('Day of “Applied”').fill(day(-3));
+  await page.locator('#jobs').getByLabel('Day of “Applied”').press('ArrowDown');
+  await page.locator('#jobs').getByLabel('Day of “Applied”').fill(day(-4));
   await page.getByRole('button', { name: 'Remove “Saved” from the history' }).click();
   await page.getByRole('button', { name: 'Finish editing the history' }).click();
   await page.reload();
   const [stored] = await saved(page);
   assert.deepEqual(stored.log, [{ at: day(-4), status: 'applied' }]);
-  assert.equal(await page.getByLabel('Notes', { exact: true }).inputValue(), 'Two rounds <b>planned</b>');
+  assert.equal(await page.locator('#jobs').getByLabel('Notes', { exact: true }).inputValue(), 'Two rounds <b>planned</b>');
   assert.equal(stored.next.time, '14:30');
 });
 
@@ -285,25 +285,25 @@ scenario('interview prep opens for this job when it can, and links to the view o
   await page.evaluate(() => { window.SkillBridgeInterview = { ...window.SkillBridgeInterview, openFor: details => { window.opened = details; } }; });
   await page.getByRole('link', { name: 'Prepare for this interview' }).click();
   assert.deepEqual(await page.evaluate(() => window.opened), { jobId: letters(1), title: 'Role 1', posting });
-  assert.equal(await heading(page), 'Role 1');
+  await settles(() => heading(page), 'Role 1');
   await page.evaluate(() => { delete window.SkillBridgeInterview.openFor; });
   await page.getByRole('link', { name: 'Prepare for this interview' }).click();
-  assert.equal(await heading(page), 'Interview prep');
+  await settles(() => heading(page), 'Interview prep');
   assert.equal(await page.evaluate(() => location.hash), '#/interview/job');
 });
 
 scenario('a deleted job comes back with undo, and an unknown one is explained', async (page, host) => {
   await openWith(page, host, [job(1, { notes: 'Keep' }), job(2)], { route: '#/jobs/' + letters(1) });
   await page.getByRole('button', { name: 'Delete this job' }).click();
-  assert.equal(await heading(page), 'Jobs');
-  assert.deepEqual(await rows(page), ['Role 2']);
+  await settles(() => heading(page), 'Jobs');
+  await settles(() => rows(page), ['Role 2']);
   await page.getByRole('button', { name: 'Undo' }).click();
-  assert.deepEqual(await rows(page), ['Role 2', 'Role 1']);
+  await settles(() => rows(page), ['Role 2', 'Role 1']);
   assert.equal((await saved(page)).find(item => item.id === letters(1)).notes, 'Keep');
   await page.goto(host.url + '#/jobs/' + letters(9));
-  assert.equal(await heading(page), 'Job not found');
+  await settles(() => heading(page), 'Job not found');
   await page.getByRole('link', { name: 'All jobs' }).click();
-  assert.equal(await heading(page), 'Jobs');
+  await settles(() => heading(page), 'Jobs');
 });
 
 scenario('jobs leave as a CSV file and come back from it', async (page, host) => {
@@ -319,11 +319,11 @@ scenario('jobs leave as a CSV file and come back from it', async (page, host) =>
   await page.locator('#jobs-file').setInputFiles({ name: 'jobs.csv', mimeType: 'text/csv', buffer: content });
   await page.getByText('Found 2 jobs in jobs.csv.').waitFor();
   await page.getByRole('button', { name: 'Import 2 jobs' }).click();
-  assert.deepEqual((await rows(page)).sort(), ['=1+1', 'Role 2']);
+  await settles(async () => (await rows(page)).sort(), ['=1+1', 'Role 2']);
   const back = (await saved(page)).find(item => item.title === '=1+1');
   assert.deepEqual([back.notes, back.status, back.log], ['Line one\n"two", three', 'applied', [{ at: '2026-12-01', status: 'applied' }]]);
   await page.getByRole('button', { name: 'Undo' }).click();
-  assert.deepEqual(await saved(page), []);
+  await settles(() => saved(page), []);
 
   // Dates that can be read two ways are asked about, and a wrong file is explained.
   await page.locator('#jobs-file').setInputFiles({ name: 'mine.csv', mimeType: 'text/csv', buffer: Buffer.from('Company;Role;Applied;Mood\nTidewell;Engineer;03/04/2026;fine') });
@@ -331,7 +331,7 @@ scenario('jobs leave as a CSV file and come back from it', async (page, host) =>
   await page.getByLabel('How should 03/04/2026 be read?').selectOption('month');
   await page.getByText('Applied Wed 4 Mar').waitFor();
   await page.keyboard.press('Escape');
-  assert.deepEqual(await saved(page), []);
+  await settles(() => saved(page), []);
   await page.locator('#jobs-file').setInputFiles({ name: 'other.csv', mimeType: 'text/csv', buffer: Buffer.from('Name,Colour\nA,B') });
   await page.getByText('No column for the job title or the company was found.').waitFor();
   assert.equal(await page.locator('#jobs-import-confirm').isVisible(), false);
@@ -341,11 +341,11 @@ scenario('two open tabs keep the same list and leave typed text alone', async (p
   await openWith(page, host, [job(1), job(2)]);
   const other = await page.context().newPage();
   await other.goto(host.url + '#/jobs/' + letters(1));
-  await other.getByLabel('What', { exact: true }).fill('Half typed');
-  await page.getByLabel('Stage of Role 1 at Company 1').selectOption('applied');
+  await other.locator('#jobs').getByLabel('What', { exact: true }).fill('Half typed');
+  await page.locator('#jobs').getByLabel('Stage of Role 1 at Company 1').selectOption('applied');
   await until(other, () => document.getElementById('job-move').value === 'applied');
-  assert.equal(await other.getByLabel('What', { exact: true }).inputValue(), 'Half typed');
-  await other.getByLabel('Notes', { exact: true }).fill('From the other tab');
+  assert.equal(await other.locator('#jobs').getByLabel('What', { exact: true }).inputValue(), 'Half typed');
+  await other.locator('#jobs').getByLabel('Notes', { exact: true }).fill('From the other tab');
   await until(page, name => JSON.parse(localStorage.getItem(name)).jobs.some(item => item.notes === 'From the other tab'), key);
   assert.equal((await saved(page)).find(item => item.id === letters(1)).status, 'applied');
   await page.locator('.job-name a', { hasText: 'Role 1' }).click();
@@ -359,9 +359,9 @@ scenario('blocked storage is explained and the view still works', async (page, h
   });
   await page.goto(host.url + '#/jobs');
   await page.getByText('This browser could not save your jobs.').waitFor();
-  await page.getByLabel('Job title').fill('Only for now');
+  await page.locator('#jobs').getByLabel('Job title').fill('Only for now');
   await page.getByRole('button', { name: 'Save job' }).click();
-  assert.equal(await heading(page), 'Only for now');
+  await settles(() => heading(page), 'Only for now');
 });
 
 scenario('every part fits a 320px screen with thumb-sized controls', async (page, host) => {
@@ -370,18 +370,18 @@ scenario('every part fits a 320px screen with thumb-sized controls', async (page
     job(1, { title: long, company: 'Averyveryverylongcompanynamewithoutspaces', status: 'interview', posting: 'Requirements\n- React, TypeScript, Accessibility and Docker', next: { text: 'Interview with the whole team', date: day(-1), time: '09:00' } }),
     ...Array.from({ length: 7 }, (_, index) => job(index + 2)),
   ], { plan });
-  assert.equal(await fits(page), true);
+  await settles(() => fits(page), true);
   await page.locator('.job-name a').first().click();
-  assert.equal(await fits(page), true);
+  await settles(() => fits(page), true);
   await page.getByRole('button', { name: 'Edit details' }).click();
   await page.getByRole('button', { name: 'Edit the history' }).click();
   await page.locator('.job-next').getByRole('button', { name: 'Change' }).click();
   await page.locator('.job-posting summary').click();
-  assert.equal(await fits(page), true);
+  await settles(() => fits(page), true);
   await page.getByRole('link', { name: 'All jobs' }).click();
   await page.getByRole('link', { name: 'Add a job' }).click();
   await page.getByRole('button', { name: 'Try it with a sample posting' }).click();
-  assert.equal(await fits(page), true);
+  await settles(() => fits(page), true);
   const small = await page.evaluate(() => [...document.querySelectorAll('#jobs :is(button, select, input:not([type="checkbox"]), textarea, label.switch)')]
     .filter(node => node.offsetParent && node.getBoundingClientRect().height < 44).map(node => node.id || node.textContent));
   assert.deepEqual(small, []);

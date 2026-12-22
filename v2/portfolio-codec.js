@@ -7,10 +7,12 @@
 //   #portfolio-v2=<base64url of UTF-8 JSON>      name, headline, notes, order
 //
 // Data is { n: name, h: headline, a: about, l: [https links], r: [[owner/repo, note]] }.
-//   encode(data) -> { hash } or { error }
+//   encode(data) -> { hash } or { error }            always a v2 link
+//   shortest(data) -> { hash, version } or { error }  v1 while there is no text
 //   decode(hash) -> { data, version } or { error }
+//   isRepository('owner/repo') -> boolean, safeLink(text) -> https address or ''
 // Anyone can write a link, so decode accepts only what encode could have made.
-// Neither function throws.
+// None of these throws.
 (() => {
   const limits = { name: 60, headline: 120, about: 400, note: 160, links: 3, link: 200, repositories: 12, hash: 3900 };
   const maxV1Hash = 1720;
@@ -109,6 +111,16 @@
     }
   }
 
+  // A portfolio without any text keeps the older format: it is much shorter, and
+  // people can see what it holds.
+  function shortest(data) {
+    const { hash, error } = encode(data);
+    if (error) return { error };
+    const { n, h, a, l, r } = decode(hash).data;
+    if (n || h || a || l.length || r.some(([, note]) => note)) return { hash, version: 'v2' };
+    return { hash: '#portfolio-v1=' + r.map(([ref]) => ref).join(','), version: 'v1' };
+  }
+
   // ---- Reading ----------------------------------------------------------------
 
   function unpack(payload) {
@@ -145,5 +157,5 @@
     }
   }
 
-  window.SkillBridgePortfolioCodec = { limits, encode, decode };
+  window.SkillBridgePortfolioCodec = { limits, encode, shortest, decode, isRepository, safeLink };
 })();

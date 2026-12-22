@@ -2,7 +2,7 @@
 // milestones with steps and proof, dates, reordering, GitHub states and exports.
 const assert = require('node:assert/strict');
 const { readFile } = require('node:fs/promises');
-const { suite, until } = require('./lib/harness.js');
+const { suite, until, settles } = require('./lib/harness.js');
 
 const { scenario } = suite();
 const cors = { 'access-control-allow-origin': '*', 'access-control-expose-headers': 'x-ratelimit-remaining, x-ratelimit-reset' };
@@ -78,9 +78,9 @@ scenario('a plan made of own skills asks for at least one and keeps its name and
   assert.match(await page.locator('#custom-skills').innerText(), /2 of 12 chosen/);
   await page.getByRole('button', { name: 'Save career plan' }).click();
   await page.getByRole('heading', { name: 'Your bridge to Support engineer' }).waitFor();
-  assert.deepEqual(await milestones(page), ['Shell scripting', 'API design']);
+  await settles(() => milestones(page), ['Shell scripting', 'API design']);
   await page.reload();
-  assert.deepEqual(await milestones(page), ['Shell scripting', 'API design']);
+  await settles(() => milestones(page), ['Shell scripting', 'API design']);
   assert.deepEqual((await saved(page)).profile.skills, ['shell', 'api']);
 });
 
@@ -134,7 +134,7 @@ scenario('a completed milestone folds away, opens the next one and can be undone
   await page.locator('#toasts', { hasText: 'HTML is built' }).waitFor();
   assert.match(await page.locator('#plan-progress').innerText(), /1 of 5/);
   assert.equal(await page.locator('#body-css').isVisible(), true);
-  assert.equal(await focused(page), 'CSS');
+  await settles(() => focused(page), 'CSS');
   assert.equal(await page.locator('#milestone-html').isVisible(), false);
   assert.equal(await page.locator('#bridge .bridge-span').first().getAttribute('data-state'), 'built');
   await page.getByRole('button', { name: 'Undo' }).click();
@@ -204,13 +204,13 @@ scenario('milestones can be reordered from the keyboard, removed with undo and a
   await page.getByRole('button', { name: 'Move TypeScript up' }).focus();
   await page.keyboard.press('Enter');
   await page.locator('#announcement', { hasText: 'TypeScript is now 4 of 5' }).waitFor();
-  assert.equal(await focused(page), 'Move TypeScript up');
+  await settles(() => focused(page), 'Move TypeScript up');
   for (let press = 0; press < 3; press++) {
     await page.keyboard.press('Enter');
     await page.locator('#announcement', { hasText: 'TypeScript is now ' + (3 - press) + ' of 5' }).waitFor();
   }
-  assert.equal(await focused(page), 'Move TypeScript down', 'focus moves to the button that still works');
-  assert.deepEqual(await milestones(page), ['TypeScript', 'HTML', 'CSS', 'JavaScript', 'React']);
+  await settles(() => focused(page), 'Move TypeScript down', 'focus moves to the button that still works');
+  await settles(() => milestones(page), ['TypeScript', 'HTML', 'CSS', 'JavaScript', 'React']);
   assert.match(await page.locator('#next-title').innerText(), /Next: TypeScript/);
 
   await page.getByRole('button', { name: 'Remove CSS from this plan' }).click();
@@ -218,7 +218,7 @@ scenario('milestones can be reordered from the keyboard, removed with undo and a
   assert.equal(await page.locator('#bridge .bridge-span').count(), 4);
   await page.getByRole('button', { name: 'Undo' }).click();
   await page.locator('#milestone-css').waitFor();
-  assert.deepEqual(await milestones(page), ['TypeScript', 'HTML', 'CSS', 'JavaScript', 'React']);
+  await settles(() => milestones(page), ['TypeScript', 'HTML', 'CSS', 'JavaScript', 'React']);
   await page.getByRole('button', { name: 'Done', exact: true }).click();
 
   await page.getByRole('button', { name: 'Add a skill' }).click();
@@ -231,7 +231,7 @@ scenario('milestones can be reordered from the keyboard, removed with undo and a
   // The jobs view adds skills through the store.
   assert.deepEqual(await page.evaluate(() => SkillBridgeStore.addSkills(['git', 'docker', 'nonsense'])), ['git']);
   await page.reload();
-  assert.deepEqual(await milestones(page), ['TypeScript', 'HTML', 'CSS', 'JavaScript', 'React', 'Docker', 'Git and code review']);
+  await settles(() => milestones(page), ['TypeScript', 'HTML', 'CSS', 'JavaScript', 'React', 'Docker', 'Git and code review']);
 });
 
 scenario('two tabs stay in step without disturbing what is being typed', async (page, host) => {
@@ -348,19 +348,19 @@ scenario('with storage blocked the plan works and says that it is not saved', as
 
 scenario('nothing scrolls sideways at 320px and neighbouring arches leave no gap', async (page, host) => {
   await page.goto(host.url);
-  assert.equal(await fits(page), true);
+  await settles(() => fits(page), true);
   await page.getByLabel('Target role').selectOption('custom');
-  assert.equal(await fits(page), true);
+  await settles(() => fits(page), true);
   await page.getByLabel('Target role').selectOption('devops');
-  assert.equal(await fits(page), true);
+  await settles(() => fits(page), true);
   await page.getByRole('button', { name: 'Save career plan' }).click();
   await page.locator('#milestones > li').first().waitFor();
-  assert.equal(await fits(page), true);
+  await settles(() => fits(page), true);
   await page.getByRole('button', { name: 'Edit list' }).click();
-  assert.equal(await fits(page), true);
+  await settles(() => fits(page), true);
   await page.evaluate(() => SkillBridgeStore.addSkills(['git', 'testing', 'python', 'sql', 'api', 'node']));
   await until(page, () => document.querySelectorAll('#bridge .bridge-span').length === 12);
-  assert.equal(await fits(page), true);
+  await settles(() => fits(page), true);
   const gaps = await page.evaluate(() => {
     const boxes = [...document.querySelectorAll('#bridge .bridge-arch')].map(node => node.getBoundingClientRect());
     return boxes.slice(1).filter((box, index) => box.top === boxes[index].top && box.left > boxes[index].right - 0.5).length;

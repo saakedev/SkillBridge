@@ -1,3 +1,6 @@
+/* The shared portfolio page (.folio) and the visitor page around it. The workspace
+   loads this file too, for its preview and PDF, so .folio answers to the width of
+   its container and not to the screen. */
 :root {
   --series-0: #166a59;
   --series-1: #366ba3;
@@ -22,179 +25,139 @@
   --series-other: #8d9a94;
 }
 
-#portfolio-share {
-  margin-block-start: 1rem;
-  padding-block-start: 1rem;
-  border-block-start: 1px solid var(--rule);
-  min-inline-size: 0;
-}
-#portfolio-share h3 { font-size: 1.1rem; }
-#portfolio-share .help { max-inline-size: 56ch; }
-#share-selection {
-  display: grid;
-  gap: .17rem;
-  padding-inline-start: 1.2rem;
-  margin-block: .65rem;
-  overflow-wrap: anywhere;
-  color: var(--ink);
-  font-size: .82rem;
-}
-#share-result {
-  display: grid;
-  gap: .38rem;
-  min-inline-size: 0;
-  margin-block-start: .85rem;
-}
-#share-result label { font-size: .83rem; font-weight: 690; }
-#share-url {
-  min-inline-size: 0;
-  inline-size: 100%;
-  min-block-size: 44px;
-  padding: .45rem .55rem;
-  border: 1px solid var(--field-rule);
-  border-radius: var(--radius-m);
-  background: var(--paper);
-  color: var(--ink);
-  font: .84rem/1.5 var(--mono);
-}
+/* ---- The page ------------------------------------------------------------- */
+.folio { container: folio / inline-size; min-inline-size: 0; }
 
-.public-portfolio { min-block-size: 100vh; }
-.public-portfolio .public-portfolio-wrap {
-  inline-size: min(calc(100% - clamp(1.5rem, 8vw, 5rem)), 52rem);
-  margin-inline: auto;
+/* The opening is set like a road sign: one deep plate with a white line inside. */
+.folio-sign {
+  position: relative; display: grid; align-content: end; min-inline-size: 0; border-radius: 1.6rem; background: var(--deep); color: var(--on-deep); --focus: var(--signal);
+  padding: clamp(2rem, 6.5cqi, 4.2rem) clamp(1.7rem, 6cqi, 4rem);
 }
-.public-portfolio .public-portfolio-header {
-  padding-block: clamp(1.7rem, 7vw, 4rem) clamp(1.5rem, 5vw, 3.1rem);
-  border-block-end: 1px solid var(--deep);
-  background: var(--deep);
-  color: var(--on-deep);
+.folio-sign::before {
+  content: ""; position: absolute; inset: clamp(.45rem, 1.2cqi, .7rem); border: 2px solid var(--on-deep); border-radius: 1.1rem; pointer-events: none;
 }
-.public-portfolio .public-portfolio-topline {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: .5rem 1rem;
-  padding-block-end: clamp(.6rem, 1.6vw, 1rem);
-  margin-block-end: clamp(1rem, 3vw, 1.7rem);
-  border-block-end: 1px solid var(--on-deep-rule);
-  --focus: var(--signal);
+.folio-name { max-inline-size: 18ch; font-size: clamp(2.2rem, 9.5cqi, 5.4rem); font-weight: 800; line-height: .98; letter-spacing: -.032em; }
+.folio-headline { max-inline-size: 34ch; margin-block-start: .55em; font-size: clamp(1.15rem, 3.3cqi, 1.9rem); font-weight: 600; line-height: 1.25; letter-spacing: -.01em; text-wrap: balance; overflow-wrap: anywhere; }
+.folio-about { max-inline-size: 58ch; margin-block-start: 1.2rem; color: var(--on-deep-muted); font-size: clamp(1rem, 1.9cqi, 1.125rem); line-height: 1.6; overflow-wrap: anywhere; }
+.folio-contact { display: flex; flex-wrap: wrap; gap: .5rem .6rem; margin-block-start: 1.5rem; padding: 0; list-style: none; }
+.folio-contact li { min-inline-size: 0; max-inline-size: 100%; }
+.folio-contact a {
+  display: flex; align-items: center; min-block-size: 44px; padding: .4rem .95rem; border: 1px solid var(--on-deep-rule); border-radius: var(--radius-m);
+  color: var(--on-deep); font-weight: 650; text-decoration: none; overflow-wrap: anywhere; transition: background-color var(--motion) ease;
 }
-.public-portfolio .public-portfolio-brand {
-  font-size: 1.05rem;
-  font-weight: 600;
-}
-.public-portfolio h1 { font-size: var(--text-3xl); line-height: 1.1; }
-.public-portfolio .public-portfolio-intro { margin-block-start: .55rem; color: var(--on-deep-muted); }
-.public-portfolio main { padding-block: clamp(1.3rem, 3vw, 2.3rem) 3rem; }
-#public-projects {
-  display: grid;
-  gap: .8rem;
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-.public-project {
-  min-inline-size: 0;
-  padding: clamp(.9rem, 3vw, 1.5rem);
-  background: var(--paper);
-  border: 1px solid var(--rule);
-  border-radius: var(--radius-l);
-}
-.public-project-header {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: .6rem 1rem;
-}
-.public-project-identity h2 {
-  overflow-wrap: anywhere;
-  font-size: var(--text-xl);
-  line-height: 1.2;
-}
-.public-project-owner {
-  margin-block-start: .2rem;
-  overflow-wrap: anywhere;
-  color: var(--muted);
-  font-size: .83rem;
-}
-.public-project-source {
-  display: inline-flex;
-  align-items: center;
-  min-block-size: 44px;
-  padding-inline: .65rem;
-  border: 1px solid var(--field-rule);
-  border-radius: var(--radius-m);
-  color: var(--focus);
-  font-size: .84rem;
-  font-weight: 690;
-}
-.public-project-source:hover { background: var(--soft); }
-.public-project-facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .55rem clamp(1.2rem, 5vw, 3rem);
-  margin: .8rem 0 0;
-  padding-block: .65rem;
-  border-block: 1px solid var(--rule);
-}
-.public-project-facts dt {
-  color: var(--muted);
-  font-size: var(--text-s);
-}
-.public-project-facts dd {
-  margin: 0;
-  font-size: .92rem;
-  font-weight: 650;
-}
-.public-language { margin-block-start: .75rem; }
-.public-language h3 { font-size: var(--text-s); color: var(--muted); }
-.public-language-bar {
-  display: flex;
-  overflow: hidden;
-  block-size: .55rem;
-  margin-block: .45rem .55rem;
-  border-radius: 3px;
-}
-.public-language-bar > span { flex: 0 0 0; }
-.public-language-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .28rem .85rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  color: var(--ink);
-  font-size: .8rem;
-}
-.public-language-legend li {
-  display: flex;
-  align-items: baseline;
-  gap: .32rem;
-}
-.public-language-legend .public-language-color {
-  flex: none;
-  inline-size: .55rem;
-  block-size: .55rem;
-  border-radius: 2px;
-}
+.folio-contact a:hover { border-color: var(--on-deep); background: var(--deep-2); }
+
+.folio-origin { max-inline-size: 74ch; margin-block-start: 1.1rem; padding-inline: .2rem; color: var(--muted); font-size: var(--text-s); }
+.folio-projects { margin: clamp(1.6rem, 5cqi, 3.2rem) 0 0; padding: 0; list-style: none; }
+.folio-project { display: grid; gap: 1rem clamp(1.5rem, 5cqi, 4rem); padding-block: clamp(1.5rem, 4cqi, 2.6rem); border-block-start: 1px solid var(--rule); }
+.folio-project:first-child { padding-block-start: 0; border-block-start: 0; }
+.folio-case, .folio-rail { min-inline-size: 0; }
+.folio-case > :is(h1, h2, h3, h4, h5) { font-size: clamp(1.25rem, 2.6cqi, 1.5rem); font-weight: 800; letter-spacing: -.018em; line-height: 1.15; }
+.folio-owner { margin-block-start: .15rem; color: var(--muted); font-size: var(--text-s); overflow-wrap: anywhere; }
+.folio-note { max-inline-size: 46ch; margin-block-start: .5rem; font-size: clamp(1.1rem, 2.2cqi, 1.25rem); line-height: 1.45; overflow-wrap: anywhere; }
+.folio-description { max-inline-size: 62ch; margin-block-start: .6rem; color: var(--muted); overflow-wrap: anywhere; }
+/* The first project leads. Without a note, what GitHub says takes its place. */
+.is-brief:first-child .folio-description { max-inline-size: 40ch; color: var(--ink); font-size: clamp(1.15rem, 2.8cqi, 1.45rem); line-height: 1.4; }
+.folio-project:first-child .folio-case > :is(h1, h2, h3, h4, h5) { font-size: clamp(1.5rem, 4.2cqi, 2.3rem); letter-spacing: -.025em; }
+.folio-project:first-child .folio-note { max-inline-size: 34ch; margin-block-start: .7rem; font-size: clamp(1.25rem, 3.4cqi, 1.75rem); font-weight: 500; line-height: 1.32; letter-spacing: -.01em; }
+.folio-topics { display: flex; flex-wrap: wrap; gap: .35rem; margin-block-start: .8rem; padding: 0; list-style: none; }
+.folio-topics li { padding: .1rem .6rem; border-radius: 99px; background: var(--soft); font-size: var(--text-s); font-weight: 550; line-height: 1.55; overflow-wrap: anywhere; }
+
+.public-language-bar { display: flex; gap: 2px; block-size: .6rem; overflow: hidden; border-radius: 99px; }
+.public-language-bar > span { flex: 0 0 0; min-inline-size: 2px; }
+.public-language-legend { display: flex; flex-wrap: wrap; gap: .15rem .9rem; margin-block-start: .55rem; padding: 0; list-style: none; font-size: var(--text-s); }
+.public-language-legend li { display: flex; align-items: center; gap: .4rem; }
+.public-language-legend .public-language-color { flex: none; inline-size: .6rem; block-size: .6rem; border-radius: 3px; }
 .public-language-color[data-series="0"] { background: var(--series-0); }
 .public-language-color[data-series="1"] { background: var(--series-1); }
 .public-language-color[data-series="2"] { background: var(--series-2); }
 .public-language-color[data-series="3"] { background: var(--series-3); }
 .public-language-color[data-series="other"] { background: var(--series-other); }
-.public-project-state { margin-block-start: .65rem; color: var(--muted); font-size: .83rem; }
-#public-portfolio-availability {
-  max-inline-size: 60ch;
-  margin-block-start: .9rem;
-  color: var(--muted);
-  font-size: .85rem;
+.public-project-state { color: var(--muted); font-size: var(--text-s); }
+.folio-bone + .public-project-state { margin-block-start: .55rem; }
+.folio-facts { display: grid; gap: .1rem; margin-block-start: .7rem; font-size: var(--text-s); }
+.folio-facts > div { display: grid; grid-template-columns: 5.2rem minmax(0, 1fr); align-items: baseline; }
+.folio-facts dt { color: var(--muted); }
+.folio-facts dd { font-weight: 650; }
+.folio-links { display: flex; flex-wrap: wrap; gap: 0 1.3rem; margin-block-start: .3rem; font-weight: 650; }
+.folio-links a { display: inline-flex; align-items: center; min-block-size: 44px; }
+/* Stands where an answer from GitHub will go, at the same height. */
+.folio-bone { display: inline-block; inline-size: 5.5rem; max-inline-size: 100%; block-size: .7em; border-radius: 99px; background: var(--soft); }
+.folio-bone-bar { display: block; inline-size: 100%; block-size: .6rem; }
+.folio-description .folio-bone { inline-size: 75%; }
+/* On a narrow page the answer usually needs two lines, for the text and for the languages. */
+.folio-project[data-state="loading"] .folio-description { min-block-size: 3.1em; }
+.folio-project:is([data-state="loading"], [data-state="ok"]) .folio-evidence { min-block-size: 6.9rem; }
+
+/* A project with a note, and the first one, take the full width with the facts beside
+   them. Those without a note say less, so two share a row. */
+@container folio (min-width: 40rem) {
+  .folio-projects { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: clamp(1.5rem, 5cqi, 4rem); }
+  .folio-project { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) 14.5rem; align-items: start; }
+  .folio-project.is-brief:not(:first-child) { grid-column: auto; grid-template-columns: minmax(0, 1fr); align-content: start; }
+  .is-brief:not(:first-child) .folio-rail { padding-block-start: 0; }
+  .folio-rail { padding-block-start: .35rem; }
+  .folio-project[data-state="loading"]:not(.is-brief) .folio-description { min-block-size: 0; }
 }
-#public-portfolio-status {
-  padding: 1rem;
-  border: 1px solid var(--rule);
-  border-radius: var(--radius-l);
-  background: var(--paper);
+@container folio (min-width: 56rem) {
+  .folio-project:is(:first-child, :not(.is-brief)) { grid-template-columns: minmax(0, 1fr) 17rem; }
 }
-.public-portfolio-header .theme-toggle { color: var(--on-deep-muted); }
-.public-portfolio-header .theme-toggle:hover { background: var(--deep-2); color: var(--on-deep); }
+
+/* Shown in the workspace before there is anything to share: dashed means not there yet. */
+.is-ghost .folio-sign { border: 2px dashed var(--field-rule); background: transparent; color: var(--muted); }
+.is-ghost .folio-sign::before { display: none; }
+.is-ghost .folio-about { color: var(--muted); }
+.folio-ghost { color: var(--muted); }
+.folio-project.folio-ghost { grid-template-columns: minmax(0, 1fr); padding: 1.3rem 1.4rem; border: 2px dashed var(--field-rule); border-radius: var(--radius-l); }
+.folio-ghost + .folio-ghost { margin-block-start: .8rem; }
+
+/* ---- The visitor page ------------------------------------------------------ */
+.public-portfolio { display: flex; flex-direction: column; min-block-size: 100dvh; }
+.public-portfolio-wrap { inline-size: min(100% - clamp(1.5rem, 6vw, 5rem), 66rem); margin-inline: auto; }
+.public-portfolio main { flex: 1 0 auto; padding-block: clamp(.75rem, 2.4vw, 2rem) 2rem; }
+.public-portfolio-notes { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .8rem 2rem; margin-block-start: .5rem; padding-block-start: 1.4rem; border-block-start: 1px solid var(--rule); }
+.public-portfolio main[data-state="error"] .public-portfolio-notes { display: none; }
+/* Nothing below the opening shows until the link has been read, so nothing jumps. */
+@media (scripting: enabled) {
+  #public-portfolio:not([data-state]) :is(.folio-sign, .public-portfolio-notes), #public-portfolio:not([data-state]) ~ footer { visibility: hidden; }
+}
+#public-portfolio-availability { max-inline-size: 66ch; color: var(--muted); font-size: var(--text-s); }
+#public-portfolio-status { margin-block-start: 1.4rem; padding-inline: .2rem; font-size: 1.15rem; font-weight: 600; }
+.public-portfolio-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .2rem 1.5rem; padding-block: .8rem 1.4rem; color: var(--muted); font-size: var(--text-s); }
+.public-portfolio-footer > a { display: inline-flex; align-items: center; min-block-size: 44px; color: inherit; }
+.public-portfolio-footer > a:hover { color: var(--ink); }
+.public-portfolio-footer > div { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem; }
+.public-portfolio-footer .text-button { color: inherit; font-size: inherit; font-weight: 450; }
+.public-portfolio-footer .theme-toggle { gap: .5rem; padding-inline: .3rem; font-size: inherit; font-weight: 450; }
+.public-portfolio-footer .theme-toggle [data-theme-label] { position: static; inline-size: auto; block-size: auto; clip-path: none; }
+
+@media print {
+  :root, :root[data-theme="dark"] { --series-0: #166a59; --series-1: #366ba3; --series-2: #a96a1e; --series-3: #83629b; --series-other: #737f79; }
+  .public-portfolio, .public-portfolio main { display: block; padding: 0; }
+  .public-portfolio-wrap { inline-size: 100%; }
+  .public-portfolio-footer, #public-portfolio-availability, #public-portfolio-retry { display: none !important; }
+  .public-portfolio-notes { display: none; }
+  .folio-sign { padding: 0 0 8mm; border-block-end: 2pt solid #121212; border-radius: 0; background: none; color: #121212; }
+  .folio-sign::before { display: none; }
+  .folio-name { max-inline-size: none; font-size: 30pt; }
+  .folio-headline { max-inline-size: none; font-size: 14pt; }
+  .folio-about { max-inline-size: 65ch; margin-block-start: 3mm; color: #3c4a44; font-size: 10.5pt; }
+  .folio-contact { gap: 1mm 6mm; margin-block-start: 4mm; }
+  .folio-contact a { min-block-size: 0; padding: 0; border: 0; color: #0a5f4b; font-size: 10.5pt; }
+  .folio-origin { margin-block-start: 3mm; font-size: 8.5pt; }
+  .folio-projects { margin-block-start: 7mm; }
+  .folio-project { gap: 2mm 8mm; padding-block: 5mm; break-inside: avoid; }
+  .folio-project:first-child .folio-case > :is(h1, h2, h3, h4, h5) { font-size: 17pt; }
+  .folio-case > :is(h1, h2, h3, h4, h5) { font-size: 13pt; }
+  .folio-project:first-child .folio-note { max-inline-size: 46ch; font-size: 13pt; }
+  .folio-note { font-size: 11pt; }
+  .folio-description { font-size: 10pt; }
+  .folio-topics li { padding: 0; background: none; }
+  .folio-topics li:not(:last-child)::after { content: ","; }
+  .folio-project .folio-evidence { min-block-size: 0 !important; }
+  .public-language-color { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .folio-links { display: block; font-size: 8.5pt; font-weight: 450; }
+  .folio-links a { display: block; min-block-size: 0; font-size: 0; overflow-wrap: anywhere; }
+  .folio-links a::after { content: attr(href); font-size: 8.5pt; }
+  .folio-bone { display: none; }
+}

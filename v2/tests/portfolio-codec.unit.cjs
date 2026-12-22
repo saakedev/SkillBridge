@@ -9,7 +9,7 @@ const { test } = require('node:test');
 const window = {};
 vm.runInContext(readFileSync(path.resolve(__dirname, '..', 'portfolio-codec.js'), 'utf8'),
   vm.createContext({ window, URL, TextEncoder, TextDecoder, atob, btoa }));
-const { encode, decode, limits } = window.SkillBridgePortfolioCodec;
+const { encode, shortest, decode, isRepository, safeLink, limits } = window.SkillBridgePortfolioCodec;
 const plain = value => JSON.parse(JSON.stringify(value));
 const pack = value => '#portfolio-v2=' + Buffer.from(typeof value === 'string' ? value : JSON.stringify(value)).toString('base64url');
 const invalid = 'This portfolio link is invalid or incomplete.';
@@ -42,6 +42,23 @@ test('links made before v2 still open under the same rules', () => {
   }
   const long = Array.from({ length: 12 }, (_, index) => 'a'.repeat(38) + '/' + 'x'.repeat(98) + index).join(',');
   assert.equal(decode('#portfolio-v1=' + long).error === undefined, ('#portfolio-v1=' + long).length <= 1720);
+});
+
+test('a portfolio without text keeps the short v1 link, and any text needs v2', () => {
+  assert.deepEqual(plain(shortest({ n: ' ', a: '', l: [], r: [['b/two', ''], ['a/one']] })), { hash: '#portfolio-v1=b/two,a/one', version: 'v1' });
+  for (const part of [{ n: 'Ada' }, { h: 'Developer' }, { a: 'Hello' }, { l: ['https://example.com'] }]) {
+    const { hash, version } = shortest({ ...part, r: [['a/b', '']] });
+    assert.equal(version, 'v2');
+    assert.equal(hash, encode({ ...part, r: [['a/b', '']] }).hash);
+  }
+  assert.equal(shortest({ r: [['a/b', 'Fixed the build']] }).version, 'v2');
+  // The longest possible addresses still make a link that decode accepts.
+  const long = Array.from({ length: 12 }, (_, index) => ['a'.repeat(39) + '/' + 'x'.repeat(98) + (10 + index), '']);
+  assert.equal(decode(shortest({ r: long }).hash).data.r.length, 12);
+  assert.equal(shortest({ r: [] }).error, 'Select a public repository to create a link.');
+  assert.equal(isRepository('a/b'), true);
+  assert.equal(isRepository('a/..'), false);
+  assert.equal(safeLink('http://example.com'), '');
 });
 
 test('missing, unknown and broken links give the same messages as before', () => {
