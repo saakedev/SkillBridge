@@ -50,3 +50,15 @@ test('PDF text runs on one baseline join into one line and wide gaps start a new
     run('Projects', 72, 650, 40, true),
   ])), JSON.stringify(['Built a dashboard', 'for weekly reviews.', '', 'Projects']));
 });
+
+test('the builder keeps section headings, columns and every character', () => {
+  const { formatBlocks, pdfPageBlocks } = load();
+  const headings = { headings: true };
+  assert.equal(formatBlocks(['Ada Obi', '  EXPERIENCE: ', 'Developer\tJan  2024', '● Led a migration', 'Skills', 'SQL, Python'], headings),
+    'Ada Obi\n\nEXPERIENCE:\n\nDeveloper\tJan 2024\n\n- Led a migration\n\nSkills\n\nSQL, Python');
+  assert.equal(formatBlocks(['x'.repeat(50000)], headings).length, 50000);
+  const run = (str, x, width, hasEOL = false) => ({ str, transform: [10, 0, 0, 10, x, 700], width, height: 10, hasEOL });
+  const items = [run('Web Developer', 72, 70), run('2019 to 2021', 400, 60, true)];
+  assert.equal(pdfPageBlocks(items, headings)[0], 'Web Developer\t2019 to 2021');
+  assert.equal(pdfPageBlocks(items)[0], 'Web Developer 2019 to 2021');
+});
