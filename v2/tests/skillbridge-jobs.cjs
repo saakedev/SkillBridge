@@ -216,7 +216,7 @@ scenario('a job page keeps the next step, notes, details and history', async (pa
   await page.getByRole('button', { name: 'Set next step' }).click();
   assert.match(await page.locator('.job-next').innerText(), /Follow up/);
   await page.locator('.job-next').getByRole('button', { name: 'Change' }).click();
-  await page.getByLabel('What').fill('Interview; Priya');
+  await page.getByLabel('What', { exact: true }).fill('Interview; Priya');
   await page.getByLabel('Time (optional)').fill('14:30');
   await page.getByRole('button', { name: 'Set next step' }).click();
   const [calendar] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Add to calendar' }).click()]);
@@ -341,10 +341,10 @@ scenario('two open tabs keep the same list and leave typed text alone', async (p
   await openWith(page, host, [job(1), job(2)]);
   const other = await page.context().newPage();
   await other.goto(host.url + '#/jobs/' + letters(1));
-  await other.getByLabel('What').fill('Half typed');
+  await other.getByLabel('What', { exact: true }).fill('Half typed');
   await page.getByLabel('Stage of Role 1 at Company 1').selectOption('applied');
   await until(other, () => document.getElementById('job-move').value === 'applied');
-  assert.equal(await other.getByLabel('What').inputValue(), 'Half typed');
+  assert.equal(await other.getByLabel('What', { exact: true }).inputValue(), 'Half typed');
   await other.getByLabel('Notes', { exact: true }).fill('From the other tab');
   await until(page, name => JSON.parse(localStorage.getItem(name)).jobs.some(item => item.notes === 'From the other tab'), key);
   assert.equal((await saved(page)).find(item => item.id === letters(1)).status, 'applied');
