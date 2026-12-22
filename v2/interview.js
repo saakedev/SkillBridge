@@ -1,857 +1,887 @@
 'use strict';
 
-const sample = {
-  requirements: 'SQL reporting\nData validation\nStakeholder interviews',
-  resume: [
-    'Built a SQL reporting dashboard for weekly order reviews.',
-    'Maintained SQL reporting queries and documented reconciliation steps.',
-    'Wrote data validation checks for nightly inventory imports.',
-  ].join('\n\n'),
-};
+// Interview prep: the switcher between jobs, the setup step and the workbench.
+// interview-practice.js and interview-packet.js add the other two tabs and use
+// what window.SkillBridgeInterview offers. The logic is in interview-store.js.
+window.SkillBridgeInterview = (() => {
+  const { byId, make, icon, button } = window.SkillBridgeDom;
+  const store = window.SkillBridgeInterviewStore;
+  const bank = window.SkillBridgeBank;
+  const { announce, toast } = window.SkillBridgeShell;
 
-const ui = Object.fromEntries([
-  'workbench-tab', 'sources-tab', 'packet-tab', 'workbench', 'sources', 'requirements', 'resume', 'review',
-  'load-example', 'clear', 'empty', 'empty-title', 'empty-sources', 'progress', 'sample', 'queue-list',
-  'active', 'position', 'active-status', 'active-title', 'next', 'evidence-note', 'candidates', 'gap', 'skip',
-  'practice-question', 'follow-up', 'notes', 'gap-next', 'gap-next-panel', 'packet', 'packet-title', 'packet-summary', 'packet-body',
-  'download', 'download-error', 'print', 'discard-dialog', 'cancel-discard', 'confirm-discard', 'announcement',
-  'draft-status', 'draft-warning',
-].map(id => [id, document.getElementById(id)]));
+  const ui = Object.fromEntries([
+    'prep-bar', 'prep-switch', 'prep-name', 'prep-company', 'prep-stones', 'progress', 'prep-new', 'prep-menu', 'prep-list',
+    'sample', 'sample-start', 'workbench', 'sources', 'practice', 'packet', 'draft-status', 'draft-warning',
+    'job-title', 'job-company', 'requirements', 'resume', 'review', 'load-example', 'clear', 'title-hint',
+    'posting-count', 'posting-skipped', 'posting-skills', 'resume-count', 'resume-match', 'use-resume', 'drop-zone', 'resume-file',
+    'empty', 'empty-title', 'empty-sources', 'queue-list', 'queue-sheet', 'queue-sheet-list', 'queue-open', 'queue-open-text', 'queue-close',
+    'active', 'position', 'previous', 'following', 'active-status', 'active-title', 'next', 'next-label', 'evidence-title', 'evidence-help', 'evidence-note',
+    'candidates', 'gap', 'skip', 'gap-next', 'gap-next-panel',
+    'practice-question', 'question-choice', 'question-count', 'question-list', 'follow-up', 'covers', 'covers-list',
+    'notes', 'notes-free', 'notes-star', 'mode-free', 'mode-star', 'other-notes', 'other-notes-label', 'other-notes-text',
+    'checks', 'checks-summary', 'checks-list', 'checks-note', 'practise-one', 'desk-rating',
+    'discard-dialog', 'cancel-discard', 'confirm-discard', 'rename-dialog', 'rename-form', 'rename-title', 'rename-company',
+  ].map(id => [id, byId(id)]));
+  const tabs = { workbench: byId('workbench-tab'), sources: byId('sources-tab'), practice: byId('practice-tab'), packet: byId('packet-tab') };
+  const plural = (count, one, many = one + 's') => count + ' ' + (count === 1 ? one : many);
+  const listeners = new Set();
 
-const bullet = /^\s*(?:[-*•▪◦‣·–—]|\d+[.)])\s+/u;
-const postingHeadings = new Set([
-  'requirements', 'job requirements', 'role requirements', 'qualifications', 'required qualifications',
-  'preferred qualifications', 'minimum qualifications', 'responsibilities', 'key responsibilities',
-  'what you’ll do', 'what you’ll bring', 'what you do', 'what we’re looking for',
-  'about the role', 'about the job', 'about us', 'skills', 'required skills', 'preferred skills',
-  'what you’ll need', 'what you need', 'nice to have',
-]);
-// Keep punctuation inside technical terms such as .NET, Node.js, and C++.
-const tokenPattern = /\.?[\p{L}\p{M}\p{N}_]+(?:[.’'\u2010\u2011-][\p{L}\p{M}\p{N}_]+)*(?:(?:\+\+|#)[\p{L}\p{M}\p{N}_]*)?/gu;
-const commonWords = new Set('a an and are as at be by for from has have in is it of on or that the to was were will with you your'.split(' '));
+  let doc;
+  let prep;
+  let view = 'workbench';
 
-let rows = [];
-let archive = new Map();
-let passages = [];
-let previousResume;
-let activeId;
-let pinned = false;
-let serial = 0;
-let pendingReset;
-const defaultDraftStatus = ui['draft-status'].textContent;
+  const currentRow = () => prep.rows.find(row => row.id === prep.activeId);
+  const newSample = () => store.newPrep(store.sample);
 
-function element(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
-function requirementKey(text) {
-  return text.trim().replace(/\s+/gu, ' ').toLowerCase();
-}
-
-function parsePosting(value) {
-  const criteria = [];
-  let current;
-  for (const line of value.split('\n')) {
-    const text = line.trim();
-    if (!text) {
-      current = undefined;
-      continue;
-    }
-    const heading = text.replace(/^#{1,6}\s+/u, '').replace(/^\*\*|\*\*$/gu, '')
-      .replace(/:$/u, '').replaceAll("'", '’').trim().toLowerCase();
-    if (postingHeadings.has(heading)) {
-      current = undefined;
-      continue;
-    }
-    const isBullet = bullet.test(line);
-    if (!isBullet && current?.isBullet && /^\s/u.test(line)) {
-      current.source += '\n' + line;
-      current.quote += '\n' + text;
-    } else {
-      current = { source: line, quote: line.replace(bullet, '').trim(), isBullet };
-      criteria.push(current);
-    }
-  }
-  for (const criterion of criteria) criterion.key = requirementKey(criterion.quote);
-  return criteria;
-}
-
-function tokensIn(text) {
-  return Array.from(text.matchAll(tokenPattern), match => ({
-    start: match.index,
-    end: match.index + match[0].length,
-    key: match[0].toLowerCase(),
-  }));
-}
-
-function parsePassages(value) {
-  const distinct = new Map();
-  let lines = [];
-  let number = 0;
-  function addPassage() {
-    if (!lines.length) return;
-    const quote = lines.join('\n');
-    lines = [];
-    number += 1;
-    if (!distinct.has(quote)) distinct.set(quote, { quote, number, tokens: tokensIn(quote) });
-  }
-  for (const line of value.split('\n')) {
-    if (!line.trim() || bullet.test(line)) addPassage();
-    if (line.trim()) lines.push(line);
-  }
-  addPassage();
-  return [...distinct.values()];
-}
-
-function groupsOf(items) {
-  const groups = new Map();
-  for (const item of items) {
-    if (!groups.has(item.key)) groups.set(item.key, []);
-    groups.get(item.key).push(item);
-  }
-  return groups;
-}
-
-function currentRow() {
-  return rows.find(row => row.id === activeId);
-}
-
-function hasWork(row) {
-  return row.notes.trim() || row.nextStep?.trim() || row.attachment !== undefined || row.gap || row.skipped || row.review;
-}
-
-function retainDraft(row, ambiguous) {
-  if (hasWork(row)) archive.set(row.id, { ...row, ambiguous });
-}
-
-function freshDraft() {
-  return { id: ++serial, notes: '', gap: false, skipped: false };
-}
-
-function updateFromSources() {
-  const criteria = parsePosting(ui.requirements.value);
-  const before = groupsOf(rows);
-  const after = groupsOf(criteria);
-  if (previousResume !== ui.resume.value) {
-    previousResume = ui.resume.value;
-    passages = parsePassages(previousResume);
-  }
-  const available = new Set(passages.map(passage => passage.quote));
-  const carried = new Map();
-  let invalidated = 0;
-
-  for (const [key, old] of before) {
-    const count = after.get(key)?.length || 0;
-    if (old.length !== count) {
-      for (const row of old) retainDraft(row, count > 0 || old.length > 1);
-    }
+  function pickPrep(id = doc.active) {
+    const saved = doc.preps[id] ?? store.listPreps(doc)[0];
+    return saved ? store.openPrep(saved) : newSample();
   }
 
-  for (const [key, group] of after) {
-    const old = before.get(key) || [];
-    const changedDuplicates = old.length > 0 && old.length !== group.length;
-    const needsReview = changedDuplicates && old.some(hasWork);
-    let recoverable;
-    if (group.length === 1 && !old.length) {
-      recoverable = [...archive.values()].find(row => row.key === key && !row.ambiguous);
-      if (recoverable) archive.delete(recoverable.id);
-    }
+  // ---- Saving -------------------------------------------------------------------
 
-    group.forEach((criterion, index) => {
-      const prior = changedDuplicates ? undefined : old[index] || recoverable;
-      const row = { ...(prior || freshDraft()), ...criterion };
-      if (needsReview) row.review = 'duplicate';
-      if (row.attachment !== undefined && !available.has(row.attachment)) {
-        row.attachment = undefined;
-        row.review = 'passage';
-        invalidated += 1;
-      }
-      carried.set(criterion, row);
-    });
+  const defaultStatus = ui['draft-status'].textContent;
+  let saveTimer;
+  let blocked = false;
+
+  // The status line sits in the setup step; a failure is also shown above every
+  // interview view so it is seen while working on answers.
+  function showStatus(message, warning = false) {
+    ui['draft-status'].textContent = message;
+    ui['draft-warning'].textContent = warning ? message : '';
+    ui['draft-warning'].hidden = !warning;
   }
 
-  rows = criteria.map(criterion => carried.get(criterion));
-  if (!currentRow()) pinned = false;
-  if (!pinned) {
-    const unskipped = rows.filter(row => !row.skipped);
-    activeId = (unskipped.find(row => findPassages(row.quote).suggested.length) || unskipped[0] || rows[0])?.id;
-  }
-  renderWorkbench();
-  scheduleSave();
-  if (invalidated) announce('Some attached evidence changed. Your answer notes are still here.');
-}
-
-function phrasePattern(quote) {
-  const expression = quote.trim().split(/\s+/u).map(word => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+');
-  return expression ? new RegExp(expression, 'giu') : null;
-}
-
-function withinToken(tokens, position) {
-  let low = 0;
-  let high = tokens.length;
-  while (low < high) {
-    const middle = (low + high) >>> 1;
-    const token = tokens[middle];
-    if (position <= token.start) high = middle;
-    else if (position >= token.end) low = middle + 1;
-    else return true;
-  }
-  return false;
-}
-
-function findPassages(quote) {
-  const phrase = phrasePattern(quote);
-  const words = new Set(tokensIn(quote).map(token => token.key).filter(word => !commonWords.has(word)));
-  const exact = [];
-  const shared = [];
-  const other = [];
-  for (const passage of passages) {
-    const phrases = phrase ? Array.from(passage.quote.matchAll(phrase), match => ({
-      start: match.index,
-      end: match.index + match[0].length,
-    })).filter(range => !withinToken(passage.tokens, range.start) && !withinToken(passage.tokens, range.end)) : [];
-    if (phrases.length) {
-      exact.push({ passage, marks: phrases, label: 'Exact phrase' });
-      continue;
-    }
-    const marks = passage.tokens.filter(token => words.has(token.key));
-    if (marks.length) {
-      shared.push({ passage, marks, label: 'Shared words', distinct: new Set(marks.map(mark => mark.key)).size });
-    } else {
-      other.push({ passage, marks: [] });
-    }
-  }
-  shared.sort((a, b) => b.distinct - a.distinct);
-  return { suggested: exact.concat(shared), other };
-}
-
-const approaches = [
-  {
-    terms: /^(?=.*\b(?:incidents?|outages?|disruptions?)\b)(?=.*\bcustomers?\b)/isu,
-    question: 'Walk me through an incident you had to explain to customers. How did you decide what to tell them?',
-    follow: 'What did you tell customers while the cause was unclear? What changed once you knew more?',
-    byEvidence: [
-      [/\b(?:postmortems?|retrospectives?|after(?:wards)?)\b/iu,
-        'What would you tell customers while the cause was still unknown? How would your message change once you could confirm it?'],
-    ],
-  },
-  {
-    terms: /^(?=.*\b(?:incidents?|outages?|disruptions?)\b)(?=.*\b(?:communication|communicat(?:e|ing)|explain(?:ing)?|stakeholders?|updates?)\b)/isu,
-    question: 'Tell me about an incident you had to explain. Who needed to hear from you, and what did they need to know?',
-    follow: 'How did you separate what you knew from what was still uncertain?',
-    byEvidence: [
-      [/\b(?:postmortems?|retrospectives?)\b/iu, 'What did you include in the recap that you could not have said during the incident?'],
-    ],
-  },
-  {
-    terms: /\b(report(?:s|ing)?|dashboard|analys[ie]s|analy[sz]e|metrics)\b/iu,
-    question: 'Tell me about a time your reporting or analysis helped someone make a decision. What did you do, and what changed?',
-    follow: 'How did you check the result, and what would you change next time?',
-    byEvidence: [
-      [/\b(?:quer(?:y|ies)|reconcil(?:e|ed|iation))\b/iu, 'How did you check that the query matched the source data?'],
-      [/\b(?:dashboards?|visuali[sz]ations?)\b/iu, 'How did you choose what to show, and how did you check it was accurate?'],
-    ],
-  },
-  {
-    terms: /\b(validation|validate|verify|testing|test|quality|incident|debug|troubleshoot)\b/iu,
-    question: 'Walk me through a time you found or prevented a problem. How did you find it, and how did you know your response worked?',
-    follow: 'What did you check yourself, and what would have told you the approach was failing?',
-  },
-  {
-    terms: /\b(stakeholder|interviews?|collaborat(?:e|ion)|teamwork|coordinate|communication)\b/iu,
-    question: 'Tell me about a time you needed input from other people to move something forward. How did you get it, and what did you do with it?',
-    follow: 'What did you do when people had different needs or incomplete information?',
-  },
-];
-const general = {
-  question: 'Tell me about a time you did this.',
-  follow: 'What did you own, and how did it turn out?',
-};
-
-function rehearse(row) {
-  const approach = approaches.find(item => item.terms.test(row.quote)) || general;
-  const cue = row.attachment && approach.byEvidence?.find(([pattern]) => pattern.test(row.attachment));
-  const follow = row.gap
-    ? 'What have you done in a similar situation? Where would you need support?'
-    : cue?.[1] || approach.follow;
-  return { question: approach.question, follow };
-}
-
-function attachedResult(row, results) {
-  if (row.attachment === undefined) return undefined;
-  return [...results.suggested, ...results.other].find(result => result.passage.quote === row.attachment);
-}
-
-function statusOf(row) {
-  if (row.skipped) return ['skipped', 'Skipped'];
-  if (row.review) return ['review', 'Review evidence'];
-  if (row.attachment !== undefined) return row.notes.trim() ? ['ready', 'Ready'] : ['notes', 'Needs notes'];
-  if (row.gap) return ['gap', 'Gap'];
-  return row.notes.trim() ? ['evidence', 'Needs evidence'] : ['new', 'To prep'];
-}
-
-function nextUnanswered() {
-  if (!rows.length) return undefined;
-  const index = rows.findIndex(row => row.id === activeId);
-  return rows.slice(index + 1).concat(rows.slice(0, index)).find(row =>
-    !row.skipped && (!row.notes.trim() || (row.attachment === undefined && !row.gap))
-  );
-}
-
-function announce(message) {
-  ui.announcement.textContent = message;
-}
-
-function setActive(row) {
-  activeId = row.id;
-  pinned = true;
-  renderWorkbench();
-  scheduleSave();
-  ui['active-title'].focus();
-}
-
-function renderQueue() {
-  const list = ui['queue-list'];
-  const scroll = [list.scrollLeft, list.scrollTop];
-  const included = rows.filter(row => !row.skipped);
-  const ready = included.filter(row => row.notes.trim() && (row.attachment !== undefined || row.gap)).length;
-  ui.progress.textContent = included.length ? ready + ' of ' + included.length + ' prepped' : 'Nothing queued';
-  ui.sample.hidden = !(ui.requirements.value === sample.requirements && ui.resume.value === sample.resume);
-  ui.next.disabled = !nextUnanswered();
-
-  const items = document.createDocumentFragment();
-  rows.forEach((row, index) => {
-    const item = element('li');
-    const button = element('button', 'queue-item');
-    button.type = 'button';
-    const num = element('span', 'queue-number', String(index + 1).padStart(2, '0'));
-    num.setAttribute('aria-hidden', 'true');
-    const title = element('span', 'queue-text', row.quote);
-    title.dir = 'auto';
-    title.title = row.quote;
-    const description = element('span');
-    description.append(title, element('span', 'queue-state', statusOf(row)[1]));
-    button.append(num, description);
-    if (row.id === activeId) button.setAttribute('aria-current', 'true');
-    button.addEventListener('click', () => setActive(row));
-    item.append(button);
-    items.append(item);
-  });
-  list.replaceChildren(items);
-  list.scrollLeft = scroll[0];
-  list.scrollTop = scroll[1];
-  const active = list.querySelector('[aria-current="true"]');
-  if (active && list.clientWidth) {
-    const box = list.getBoundingClientRect();
-    const item = active.getBoundingClientRect();
-    if (item.left < box.left) list.scrollLeft -= box.left - item.left + 5;
-    if (item.right > box.right) list.scrollLeft += item.right - box.right + 5;
-    if (item.top < box.top) list.scrollTop -= box.top - item.top + 5;
-    if (item.bottom > box.bottom && list.scrollHeight > list.clientHeight) list.scrollTop += item.bottom - box.bottom + 5;
-  }
-}
-
-function showStatus(row) {
-  const [state, label] = statusOf(row);
-  ui['active-status'].dataset.state = state;
-  ui['active-status'].textContent = label;
-}
-
-function attach(row, result) {
-  row.attachment = result.passage.quote;
-  row.gap = false;
-  row.review = undefined;
-  pinned = true;
-  renderWorkbench();
-  scheduleSave();
-  ui.candidates.querySelector('.attached blockquote')?.focus();
-  announce('Passage ' + result.passage.number + ' attached. The follow-up question has updated.');
-}
-
-function candidateFor(row, result) {
-  const { passage, label, marks } = result;
-  const selected = passage.quote === row.attachment;
-  const candidate = element('article', 'candidate');
-  if (label) candidate.classList.add('suggested');
-  if (selected) candidate.classList.add('attached');
-
-  const head = element('div', 'candidate-meta');
-  const name = 'Passage ' + passage.number;
-  head.append(element('span', '', name));
-  if (label) head.append(element('span', 'match', label));
-  if (selected) head.append(element('span', 'attached-tag', 'Attached'));
-
-  const quote = element('blockquote');
-  quote.dir = 'auto';
-  let position = 0;
-  for (const mark of marks) {
-    quote.append(passage.quote.slice(position, mark.start), element('mark', '', passage.quote.slice(mark.start, mark.end)));
-    position = mark.end;
-  }
-  quote.append(passage.quote.slice(position));
-  candidate.append(head, quote);
-  if (selected) {
-    quote.tabIndex = -1;
-  } else {
-    const change = row.attachment !== undefined;
-    const action = element('button', change ? 'button' : 'button primary', change ? 'Use this passage' : 'Attach passage');
-    action.type = 'button';
-    action.setAttribute('aria-label', action.textContent + ' · ' + name);
-    action.addEventListener('click', () => attach(row, result));
-    candidate.append(action);
-  }
-  return candidate;
-}
-
-function renderCandidates(row, results, selected) {
-  const wasOpen = ui.candidates.querySelector('details')?.open;
-  const sameRow = ui.candidates.dataset.row === String(row.id);
-  ui.candidates.dataset.row = row.id;
-  ui.candidates.replaceChildren();
-
-  if (!passages.length) {
-    const action = element('button', 'button', 'Add résumé excerpts');
-    action.type = 'button';
-    action.addEventListener('click', () => {
-      openView('sources');
-      ui.resume.focus();
-    });
-    ui.candidates.append(action);
-    return;
-  }
-
-  const lead = (results.suggested.length ? results.suggested : results.other).slice(0, 3);
-  const visible = selected ? [selected, ...lead.filter(result => result !== selected)] : lead;
-  for (const result of visible) ui.candidates.append(candidateFor(row, result));
-  const remaining = [...results.suggested, ...results.other].filter(result => !visible.includes(result));
-  if (!remaining.length) return;
-
-  const more = element('details', 'more');
-  more.open = sameRow && wasOpen;
-  const list = element('div', 'more-end');
-  more.append(element('summary', '', 'Browse ' + remaining.length + ' more ' + (remaining.length === 1 ? 'passage' : 'passages')), list);
-  function fillMore() {
-    if (!more.open || list.firstChild) return;
-    for (const result of remaining) list.append(candidateFor(row, result));
-  }
-  more.addEventListener('toggle', fillMore);
-  fillMore();
-  ui.candidates.append(more);
-}
-
-function renderWorkbench() {
-  const row = currentRow();
-  renderQueue();
-  ui.active.hidden = !row;
-  ui.empty.hidden = !!row;
-  if (!row) return;
-
-  ui.position.textContent = 'Requirement ' + (rows.indexOf(row) + 1) + ' / ' + rows.length;
-  ui['active-title'].textContent = row.quote;
-  showStatus(row);
-
-  const results = findPassages(row.quote);
-  const selected = attachedResult(row, results);
-  const message = row.review === 'duplicate' ? 'This repeat changed. Check the evidence again.' :
-    row.review ? 'The attached passage changed or was removed. Choose current evidence.' :
-    row.skipped ? 'This line is outside the prep packet until you return it to the queue.' :
-    passages.length && !results.suggested.length ? 'No shared words found. You can still attach a passage.' : '';
-  ui['evidence-note'].textContent = message;
-  ui['evidence-note'].hidden = !message;
-  renderCandidates(row, results, selected);
-  ui.gap.hidden = row.skipped;
-  ui.gap.textContent = selected ? 'Remove attachment' : row.gap ? 'Reopen gap' : 'Mark as gap';
-  ui.skip.textContent = row.skipped ? 'Return to queue' : 'Skip this line';
-
-  const prompt = rehearse(row);
-  ui['practice-question'].textContent = prompt.question;
-  ui['follow-up'].textContent = prompt.follow;
-  if (ui.notes.value !== row.notes) ui.notes.value = row.notes;
-  ui['gap-next-panel'].hidden = row.skipped || row.attachment !== undefined;
-  ui['gap-next'].value = row.nextStep ?? '';
-}
-
-function showView(view, focus = false) {
-  for (const name of ['workbench', 'sources', 'packet']) {
-    ui[name + '-tab'].setAttribute('aria-pressed', String(name === view));
-  }
-  ui.sources.hidden = view !== 'sources';
-  ui.workbench.hidden = view === 'packet';
-  ui.packet.hidden = view !== 'packet';
-  if (view === 'packet') renderPacket();
-  if (!focus) return;
-  if (view === 'sources') ui.requirements.focus();
-  else if (view === 'packet') ui['packet-title'].focus();
-  else (currentRow() ? ui['active-title'] : ui['empty-title']).focus();
-}
-
-// User-initiated changes also update the address bar (see shell.js).
-function openView(view, focus = false) {
-  showView(view, focus);
-  window.SkillBridgeShell.tabChanged('interview', view);
-}
-window.addEventListener('skillbridge:view', ({ detail }) => {
-  if (detail.path === 'interview') showView(detail.tab, detail.focus);
-});
-
-window.SkillBridgeInterview = { showView };
-
-function packetEntries() {
-  return rows.filter(row => !row.skipped).map(row => ({
-    row,
-    proof: row.attachment,
-    status: row.attachment !== undefined ? 'Attached evidence' :
-      row.review ? 'Gap · Evidence needs review' : row.gap ? 'Gap · Marked during prep' : 'Gap · Unanswered',
-    prompt: rehearse(row),
-  }));
-}
-
-function removedNotes() {
-  return [...archive.values()].filter(row => row.notes.trim() || row.nextStep?.trim());
-}
-
-function addPacketField(item, name, value, tag = 'p', className = '') {
-  const text = element(tag, className, value);
-  text.dir = 'auto';
-  item.append(element('p', 'packet-label', name), text);
-}
-
-function renderPacket() {
-  const entries = packetEntries();
-  const archived = removedNotes();
-  const proof = entries.filter(entry => entry.proof !== undefined).length;
-  ui['packet-summary'].textContent = entries.length
-    ? proof + ' with evidence · ' + (entries.length - proof) + ' ' + (entries.length - proof === 1 ? 'gap' : 'gaps')
-    : archived.length ? 'Answer notes from removed requirements' : 'Add a requirement to start your packet.';
-  ui.download.disabled = ui.print.disabled = !(entries.length || archived.length);
-  ui['download-error'].hidden = true;
-
-  const content = document.createDocumentFragment();
-  for (const [index, entry] of entries.entries()) {
-    const { row, proof, status, prompt } = entry;
-    const item = element('article', 'packet-item');
-    item.append(element('h3', 'packet-criterion', (index + 1) + '. ' + row.quote));
-    if (proof !== undefined) addPacketField(item, status, proof, 'blockquote');
-    else item.append(element('p', 'packet-label', status));
-    if (proof === undefined && row.nextStep?.trim()) addPacketField(item, 'Next step for this gap', row.nextStep, 'p', 'packet-notes');
-    addPacketField(item, 'Practice question', prompt.question);
-    addPacketField(item, 'Follow-up', prompt.follow);
-    addPacketField(item, 'Your answer notes', row.notes.trim() ? row.notes : 'No notes yet.', 'p', 'packet-notes');
-    content.append(item);
-  }
-  if (archived.length) {
-    const section = element('section', 'packet-archive');
-    section.append(element('h3', '', 'Notes from removed requirements'));
-    for (const row of archived) {
-      const item = element('article', 'packet-item');
-      item.append(element('h4', 'packet-criterion', row.quote));
-      if (row.notes.trim()) addPacketField(item, 'Your answer notes', row.notes, 'p', 'packet-notes');
-      if (row.nextStep?.trim()) addPacketField(item, 'Next step for this gap', row.nextStep, 'p', 'packet-notes');
-      section.append(item);
-    }
-    content.append(section);
-  }
-  ui['packet-body'].replaceChildren(content);
-}
-
-function packetText() {
-  const sections = ['SkillBridge interview prep'];
-  for (const [index, entry] of packetEntries().entries()) {
-    const { row, proof, status, prompt } = entry;
-    sections.push([
-      (index + 1) + '. Requirement\n' + row.source,
-      status + (proof === undefined ? '' : '\n' + proof),
-      proof === undefined && row.nextStep?.trim() ? 'Next step for this gap\n' + row.nextStep : '',
-      'Practice question\n' + prompt.question,
-      'Follow-up\n' + prompt.follow,
-      'Your answer notes\n' + (row.notes.trim() ? row.notes : 'No notes yet.'),
-    ].filter(Boolean).join('\n\n'));
-  }
-  const archived = removedNotes();
-  if (archived.length) {
-    sections.push('Notes from removed requirements\n\n' +
-      archived.map(row => [row.source, row.notes.trim() && row.notes,
-        row.nextStep?.trim() && 'Next step for this gap\n' + row.nextStep].filter(Boolean).join('\n\n')).join('\n\n'));
-  }
-  return sections.join('\n\n---\n\n') + '\n';
-}
-
-function download() {
-  let url;
-  const link = element('a');
-  try {
-    url = URL.createObjectURL(new Blob([packetText()], { type: 'text/plain;charset=utf-8' }));
-    link.href = url;
-    link.download = 'skillbridge-prep-packet.txt';
-    document.body.append(link);
-    link.click();
-    ui['download-error'].hidden = true;
-  } catch {
-    ui['download-error'].textContent = 'The packet could not be downloaded. Try again or print from this page.';
-    ui['download-error'].hidden = false;
-  } finally {
-    link.remove();
-    if (url) setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
-}
-
-// ---- Saved draft ---------------------------------------------------------
-// The posting, résumé excerpts and per-requirement work are kept in this
-// browser's localStorage so a reload or a later visit continues the prep.
-// An untouched sample is never stored; Reload sample or Start blank erase it.
-const draftKey = 'skillbridge-interview-v1';
-const maxDraftChars = 400000;
-let draftTimer;
-let savedDraft = null;
-let draftBlocked = false;
-
-function isPristineSample() {
-  return ui.requirements.value === sample.requirements && ui.resume.value === sample.resume &&
-    !archive.size && !rows.some(hasWork);
-}
-
-function draftFields(row) {
-  return {
-    key: row.key, quote: row.quote, source: row.source, notes: row.notes, nextStep: row.nextStep,
-    attachment: row.attachment, gap: row.gap, skipped: row.skipped, review: row.review, ambiguous: row.ambiguous,
-  };
-}
-
-function draftText() {
-  return JSON.stringify({
-    version: 1,
-    requirements: ui.requirements.value,
-    resume: ui.resume.value,
-    rows: rows.map(draftFields),
-    archive: [...archive.values()].map(draftFields),
-    active: rows.findIndex(row => row.id === activeId),
-  });
-}
-
-// The status line sits in the Job & résumé panel; a failure is also shown
-// above every interview view so it is seen while working on answers.
-function showDraftStatus(message, warning = false) {
-  ui['draft-status'].textContent = message;
-  ui['draft-warning'].textContent = warning ? message : '';
-  ui['draft-warning'].hidden = !warning;
-}
-
-function writeDraft() {
-  clearTimeout(draftTimer);
-  draftTimer = undefined;
-  try {
-    if (isPristineSample()) {
-      localStorage.removeItem(draftKey);
-      savedDraft = null;
-    } else {
-      const raw = draftText();
-      if (raw.length > maxDraftChars) throw new RangeError('draft too large');
-      if (raw !== savedDraft) localStorage.setItem(draftKey, raw);
-      savedDraft = raw;
-    }
-    if (draftBlocked) showDraftStatus(defaultDraftStatus);
-    draftBlocked = false;
-  } catch {
-    if (!draftBlocked) {
-      showDraftStatus('This browser could not save your prep. It stays available until you leave this page.', true);
+  // Every change to the saved document goes through here.
+  function commit(change) {
+    const result = store.commit(change);
+    doc = result.doc;
+    if (result.ok) {
+      if (blocked) showStatus(defaultStatus);
+    } else if (!blocked) {
+      showStatus('This browser could not save your prep. It stays available until you leave this page.', true);
       announce('This browser could not save your prep.');
     }
-    draftBlocked = true;
+    blocked = !result.ok;
+    return result.ok;
   }
-}
 
-function scheduleSave() {
-  clearTimeout(draftTimer);
-  draftTimer = setTimeout(writeDraft, 250);
-}
+  function writePrep() {
+    cancelSave();
+    commit(saved => store.place(saved, prep));
+    renderBar();
+  }
 
-function cancelSave() {
-  clearTimeout(draftTimer);
-  draftTimer = undefined;
-}
+  function scheduleSave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(writePrep, 250);
+  }
 
-function flushSave() {
-  if (draftTimer !== undefined) writeDraft();
-}
+  function cancelSave() {
+    clearTimeout(saveTimer);
+    saveTimer = undefined;
+  }
 
-const asText = value => typeof value === 'string' ? value : '';
+  const flushSave = () => { if (saveTimer !== undefined) writePrep(); };
 
-function restoredRow(saved) {
-  return {
-    notes: asText(saved?.notes).slice(0, 20000),
-    nextStep: typeof saved?.nextStep === 'string' ? saved.nextStep.slice(0, 20000) : undefined,
-    attachment: typeof saved?.attachment === 'string' ? saved.attachment : undefined,
-    gap: saved?.gap === true,
-    skipped: saved?.skipped === true,
-    review: saved?.review === 'duplicate' || saved?.review === 'passage' ? saved.review : undefined,
-  };
-}
+  window.addEventListener('pagehide', flushSave);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSave(); });
 
-function readDraft(raw) {
-  if (raw === null) return null;
-  const saved = JSON.parse(raw);
-  if (saved?.version !== 1 || typeof saved.requirements !== 'string' || typeof saved.resume !== 'string') return null;
-  return saved;
-}
-
-function restoreDraft(saved) {
-  rows = [];
-  archive = new Map();
-  activeId = undefined;
-  pinned = false;
-  ui.requirements.value = saved.requirements;
-  ui.resume.value = saved.resume;
-  updateFromSources();
-  const available = new Set(passages.map(passage => passage.quote));
-  const savedRows = Array.isArray(saved.rows) ? saved.rows : [];
-  rows.forEach((row, index) => {
-    if (savedRows[index]?.key !== row.key) return;
-    Object.assign(row, restoredRow(savedRows[index]));
-    if (row.attachment !== undefined && !available.has(row.attachment)) {
-      row.attachment = undefined;
-      row.review = 'passage';
+  window.addEventListener('storage', event => {
+    if (event.storageArea !== localStorage || ![store.key, store.legacyKey, null].includes(event.key)) return;
+    const result = store.read();
+    if (result.error) return;
+    const before = JSON.stringify(doc.preps[prep.id]);
+    doc = result.doc;
+    const saved = doc.preps[prep.id];
+    if (saved && JSON.stringify(saved) === before) {
+      renderBar();
+      notify();
+      return;
     }
+    cancelSave();
+    // Keep this tab on the requirement it was showing; only the content syncs.
+    const shown = prep.pinned && currentRow()?.key;
+    prep = saved ? store.openPrep(saved) : pickPrep();
+    const same = shown && prep.rows.find(row => row.key === shown);
+    if (same) prep.activeId = same.id;
+    showPrep();
+    announce('Your prep was updated in another tab.');
   });
-  for (const item of Array.isArray(saved.archive) ? saved.archive.slice(0, 200) : []) {
-    if (typeof item?.key !== 'string' || typeof item.quote !== 'string') continue;
-    const row = { ...restoredRow(item), id: ++serial, key: item.key, quote: item.quote,
-      source: asText(item.source) || item.quote, ambiguous: item.ambiguous === true };
-    archive.set(row.id, row);
-  }
-  const chosen = rows[saved.active];
-  if (Number.isInteger(saved.active) && chosen) {
-    activeId = chosen.id;
-    pinned = true;
-  }
-  renderWorkbench();
-  if (!ui.packet.hidden) renderPacket();
-}
 
-function loadDraft() {
-  let saved = null;
-  try {
-    savedDraft = localStorage.getItem(draftKey);
-    saved = readDraft(savedDraft);
-  } catch {
-    showDraftStatus('Your saved prep could not be read in this browser.', true);
+  // Tells the practice and packet tabs that the prep or the history changed.
+  function notify() {
+    for (const listener of listeners) listener();
   }
-  if (saved) restoreDraft(saved);
-  else resetDraft(sample);
-  cancelSave();
-}
 
-window.addEventListener('storage', event => {
-  if (event.storageArea !== localStorage || (event.key !== draftKey && event.key !== null)) return;
-  let saved = null;
-  try {
-    savedDraft = localStorage.getItem(draftKey);
-    saved = readDraft(savedDraft);
-  } catch {
-    return;
+  // ---- Switching between preps ---------------------------------------------------
+
+  // One stone per requirement, built up as the answer gets better.
+  function stones(states) {
+    return states.map(state => make('span', { className: 'stone', dataset: { state } }));
   }
-  // Keep this tab on the requirement it was showing; only the content syncs.
-  const localActive = rows.findIndex(row => row.id === activeId);
-  const wasPinned = pinned;
-  cancelSave();
-  if (saved) restoreDraft(saved);
-  else resetDraft(sample);
-  cancelSave();
-  if (saved && wasPinned && rows[localActive]) {
-    activeId = rows[localActive].id;
+
+  function progressText({ total, ready }) {
+    return total ? ready + ' of ' + total + ' ready' : 'No requirements yet';
+  }
+
+  function renderBar() {
+    const progress = store.progressOf(prep);
+    ui['prep-name'].textContent = store.nameOf(prep);
+    ui['prep-company'].textContent = prep.company;
+    ui['prep-stones'].replaceChildren(...stones(progress.states));
+    ui.progress.textContent = progressText(progress);
+    ui.sample.hidden = !store.isSampleText(prep);
+    // The sample is only for looking around, never something to put over real work.
+    ui['load-example'].hidden = Boolean(prep.jobId) || Object.keys(doc.preps).some(id => id !== prep.id);
+    if (!ui['prep-menu'].hidden) renderMenu();
+  }
+
+  function menuEntries() {
+    const saved = store.listPreps(doc).map(item => item.id === prep.id ? prep : store.openPrep(item));
+    return saved.some(item => item.id === prep.id) ? saved : [prep, ...saved];
+  }
+
+  function renderMenu() {
+    ui['prep-list'].replaceChildren(...menuEntries().map(item => {
+      const name = store.nameOf(item);
+      const progress = store.progressOf(item);
+      const open = make('button', { type: 'button', className: 'prep-open', 'aria-current': item.id === prep.id ? 'true' : null },
+        make('span', 'prep-open-name', name), item.company && make('span', 'help', item.company),
+        make('span', 'prep-open-progress', make('span', { className: 'stones', 'aria-hidden': 'true' }, ...stones(progress.states)), progressText(progress)));
+      open.addEventListener('click', () => { closeMenu(true); switchTo(item.id); });
+      return make('li', 'prep-entry', open,
+        make('button', { type: 'button', className: 'icon-button', 'aria-label': 'Rename ' + name, onclick: () => askRename(item.id) }, icon('edit')),
+        make('button', { type: 'button', className: 'icon-button', 'aria-label': 'Delete ' + name, onclick: () => deletePrep(item.id) }, icon('trash')));
+    }));
+  }
+
+  function openMenu() {
+    renderMenu();
+    ui['prep-menu'].hidden = false;
+    ui['prep-switch'].setAttribute('aria-expanded', 'true');
+    ui['prep-list'].querySelector('[aria-current="true"]')?.focus();
+  }
+
+  function closeMenu(focus = false) {
+    if (ui['prep-menu'].hidden) return;
+    ui['prep-menu'].hidden = true;
+    ui['prep-switch'].setAttribute('aria-expanded', 'false');
+    if (focus) ui['prep-switch'].focus();
+  }
+
+  // Shows another prep in place of the current one.
+  function adopt(next) {
+    flushSave();
+    prep = next;
+    showPrep();
+  }
+
+  function switchTo(id) {
+    if (id === prep.id) return;
+    adopt(pickPrep(id));
+    writePrep();
+    announce('Now preparing for ' + store.nameOf(prep) + '.');
+  }
+
+  // People have one career, so a new prep starts with the experience they
+  // already entered for another job, or with the résumé they built here.
+  function knownExcerpts() {
+    const other = [prep, ...store.listPreps(doc)].find(item => item.resume.trim() && item.resume !== store.sample.resume);
+    return other?.resume ?? savedResumeText();
+  }
+
+  function savedResumeText() {
+    const resume = window.SkillBridgeResume;
+    const saved = resume?.load?.();
+    return saved?.found ? store.excerptsFrom(resume, saved.model) : '';
+  }
+
+  const isBlank = item => !item.title && !item.company && !item.requirements.trim() && !item.jobId;
+
+  function startPrep() {
+    closeMenu();
+    const unused = isBlank(prep) ? prep : store.listPreps(doc).find(isBlank);
+    if (unused) switchTo(unused.id);
+    else {
+      adopt(store.newPrep({ resume: knownExcerpts() }));
+      writePrep();
+    }
+    openView('sources', true);
+    ui['job-title'].focus();
+  }
+
+  function deletePrep(id) {
+    flushSave();
+    const saved = doc.preps[id];
+    const name = saved ? store.nameOf(saved) : store.nameOf(prep);
+    if (!saved) {
+      // The untouched sample was never saved, so there is nothing to delete.
+      toast('The sample goes away when you add your own job.');
+      return;
+    }
+    commit(next => {
+      delete next.preps[id];
+      if (next.active === id) next.active = null;
+    });
+    if (id === prep.id) {
+      prep = pickPrep();
+      showPrep();
+    } else renderBar();
+    ui['prep-list'].querySelector('button')?.focus();
+    toast('Deleted ' + name + '.', { action: 'Undo', onAction: () => {
+      flushSave();
+      commit(next => {
+        next.preps[id] = saved;
+        next.active = id;
+      });
+      prep = pickPrep(id);
+      showPrep();
+      announce(name + ' is back.');
+    } });
+  }
+
+  let renaming;
+  function askRename(id) {
+    renaming = id;
+    const item = id === prep.id ? prep : doc.preps[id];
+    ui['rename-title'].value = item.title;
+    ui['rename-company'].value = item.company;
+    ui['rename-dialog'].showModal();
+    ui['rename-title'].select();
+  }
+
+  ui['rename-form'].addEventListener('submit', event => {
+    if (event.submitter?.value !== 'save') return;
+    const fields = { title: ui['rename-title'].value.trim(), company: ui['rename-company'].value.trim(), guessed: { title: false, company: false } };
+    if (renaming === prep.id) {
+      Object.assign(prep, fields);
+      writePrep();
+      renderSetup();
+    } else {
+      commit(next => { if (next.preps[renaming]) Object.assign(next.preps[renaming], fields); });
+      renderBar();
+    }
+    notify();
+  });
+
+  // For the jobs tracker: opens the prep of one job, or starts it.
+  function openFor({ jobId, title = '', company, posting = '' } = {}) {
+    flushSave();
+    const text = value => typeof value === 'string' ? value : '';
+    const id = typeof jobId === 'string' || typeof jobId === 'number' ? String(jobId) : '';
+    const employer = text(company ?? window.SkillBridgeJobs?.get?.(jobId)?.company);
+    const linked = id && Object.values(doc.preps).find(item => item.jobId === id);
+    if (linked) {
+      if (linked.id !== prep.id) adopt(pickPrep(linked.id));
+      if (!prep.requirements.trim() && text(posting).trim()) store.setSources(prep, { requirements: text(posting) });
+    } else {
+      adopt(store.newPrep({ jobId: id || null, title: text(title), company: employer, requirements: text(posting), resume: knownExcerpts() }));
+    }
+    showPrep();
+    writePrep();
+    const ready = prep.rows.some(row => !row.skipped);
+    window.SkillBridgeShell.open('interview', { tab: ready ? '' : 'job' });
+    return prep.id;
+  }
+
+  // What a job card can say about its prep, or null.
+  function prepFor(jobId) {
+    const saved = Object.values(doc.preps).find(item => item.jobId === String(jobId));
+    if (!saved) return null;
+    const { total, ready } = store.progressOf(saved.id === prep.id ? prep : store.openPrep(saved));
+    return { id: saved.id, total, ready };
+  }
+
+  ui['prep-switch'].addEventListener('click', () => ui['prep-menu'].hidden ? openMenu() : closeMenu());
+  ui['prep-new'].addEventListener('click', startPrep);
+  ui['sample-start'].addEventListener('click', startPrep);
+  ui['prep-bar'].addEventListener('keydown', event => {
+    if (event.key === 'Escape') closeMenu(true);
+  });
+  document.addEventListener('pointerdown', event => {
+    if (!ui['prep-menu'].hidden && !ui['prep-bar'].contains(event.target) && !event.target.closest?.('dialog, .toast')) closeMenu();
+  });
+
+  // ---- Setup: the posting and the experience -----------------------------------------
+
+  let readingTimer;
+
+  function renderSetup() {
+    for (const [id, value] of [['requirements', prep.requirements], ['resume', prep.resume], ['job-title', prep.title], ['job-company', prep.company]]) {
+      if (ui[id].value !== value) ui[id].value = value;
+    }
+    renderCounts();
+    renderSkills();
+    ui['use-resume'].hidden = !savedResumeText();
+  }
+
+  function renderCounts() {
+    const included = prep.rows.filter(row => !row.skipped);
+    const aside = prep.rows.filter(row => row.auto).length;
+    ui['posting-count'].textContent = prep.rows.length ? plural(included.length, 'requirement') + ' found' : 'Requirements show up here as you paste.';
+    ui['posting-skipped'].textContent = aside ? plural(aside, 'line') + ' set aside because ' + (aside === 1 ? 'it reads' : 'they read') +
+      ' like an introduction or benefits. Bring any back from the workbench.' : '';
+    ui['posting-skipped'].hidden = !aside;
+    const matched = included.filter(row => store.findPassages(row.quote, prep.passages).suggested.length).length;
+    ui['resume-count'].textContent = prep.passages.length ? plural(prep.passages.length, 'passage') + ' to choose from' : 'Each bullet or paragraph becomes a passage you can use as evidence.';
+    ui['resume-match'].textContent = included.length && prep.passages.length
+      ? matched ? matched + ' of ' + plural(included.length, 'requirement') + ' share words with your experience.' : 'No shared words yet. You can still pick a passage yourself.' : '';
+    ui['resume-match'].hidden = !ui['resume-match'].textContent;
+  }
+
+  // Heavier reading of the posting waits until typing pauses.
+  function renderSkills() {
+    const posting = window.SkillBridgePosting;
+    const catalogue = typeof careerSkills === 'undefined' ? undefined : careerSkills;
+    const found = posting?.skillsIn(prep.requirements, catalogue) ?? [];
+    const known = new Set((posting?.skillsIn(prep.resume, catalogue) ?? []).map(skill => skill.key));
+    ui['posting-skills'].hidden = !found.length;
+    ui['posting-skills'].replaceChildren(...found.length ? [
+      make('p', 'help', known.size && found.some(skill => known.has(skill.key))
+        ? 'Skills it names. A tick means your experience names it too.' : 'Skills it names. None are in your experience yet.'),
+      make('ul', 'chips', ...found.map(skill => make('li', { className: 'chip', dataset: { tone: known.has(skill.key) ? 'built' : 'open' } },
+        known.has(skill.key) && icon('check'), skill.name, known.has(skill.key) && make('span', 'visually-hidden', ', in your experience')))),
+    ] : []);
+  }
+
+  // Fills the title and company from the posting until the person types their own.
+  function guessJob() {
+    const details = window.SkillBridgePosting?.details(prep.requirements);
+    let changed = false;
+    for (const field of ['title', 'company']) {
+      if (prep[field] && !prep.guessed[field]) continue;
+      const value = details?.[field]?.value?.slice(0, 120) ?? '';
+      if (value === prep[field]) continue;
+      prep[field] = value;
+      prep.guessed[field] = Boolean(value);
+      ui['job-' + field].value = value;
+      changed = true;
+    }
+    ui['title-hint'].hidden = !(prep.guessed.title || prep.guessed.company);
+    if (changed) {
+      renderBar();
+      scheduleSave();
+    }
+  }
+
+  function updateFromSources() {
+    const invalidated = store.setSources(prep, { requirements: ui.requirements.value, resume: ui.resume.value });
+    renderCounts();
     renderWorkbench();
+    renderBar();
+    scheduleSave();
+    clearTimeout(readingTimer);
+    readingTimer = setTimeout(() => { guessJob(); renderSkills(); }, 200);
+    if (invalidated) announce('Some attached evidence changed. Your answer notes are still here.');
   }
-  announce('Your prep was updated in another tab.');
-});
-window.addEventListener('pagehide', flushSave);
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') flushSave();
-});
 
-function resetDraft(source) {
-  rows = [];
-  archive = new Map();
-  activeId = undefined;
-  pinned = false;
-  ui.notes.value = '';
-  ui.requirements.value = source.requirements;
-  ui.resume.value = source.resume;
-  updateFromSources();
-}
-
-function requestReset(source) {
-  if (!ui.requirements.value && !ui.resume.value && !archive.size) {
-    resetDraft(source);
-    ui.requirements.focus();
-    return;
+  function useResume() {
+    const text = savedResumeText();
+    if (!text) return;
+    const before = prep.resume;
+    const base = before === store.sample.resume ? '' : before;
+    const { text: next, added } = store.addPassages(base, text);
+    if (!added) {
+      toast('Everything in your résumé is already here.');
+      return;
+    }
+    ui.resume.value = next;
+    updateFromSources();
+    toast('Added ' + plural(added, 'passage') + ' from your résumé.', { action: 'Undo', onAction: () => {
+      ui.resume.value = before;
+      updateFromSources();
+    } });
   }
-  pendingReset = source;
-  ui['discard-dialog'].showModal();
-}
 
-for (const view of ['workbench', 'sources', 'packet']) {
-  ui[view + '-tab'].addEventListener('click', () => openView(view, true));
-}
-ui.review.addEventListener('click', () => openView('workbench', true));
-ui['empty-sources'].addEventListener('click', () => openView('sources', true));
-ui.requirements.addEventListener('input', updateFromSources);
-ui.resume.addEventListener('input', updateFromSources);
-ui.next.addEventListener('click', () => {
-  const next = nextUnanswered();
-  if (next) setActive(next);
-});
+  for (const field of ['title', 'company']) {
+    ui['job-' + field].addEventListener('input', event => {
+      prep[field] = event.target.value.trim();
+      prep.guessed[field] = false;
+      ui['title-hint'].hidden = !(prep.guessed.title || prep.guessed.company);
+      renderBar();
+      scheduleSave();
+    });
+  }
+  ui.requirements.addEventListener('input', updateFromSources);
+  ui.resume.addEventListener('input', updateFromSources);
+  ui['use-resume'].addEventListener('click', useResume);
+  window.addEventListener('skillbridge:resume-change', () => { ui['use-resume'].hidden = !savedResumeText(); });
 
-ui.gap.addEventListener('click', () => {
-  const row = currentRow();
-  if (!row) return;
-  row.attachment = undefined;
-  row.review = undefined;
-  row.gap = !row.gap;
-  pinned = true;
-  renderWorkbench();
-  scheduleSave();
-  announce(row.gap ? 'Requirement marked as a gap.' : 'Requirement reopened.');
-});
-ui.skip.addEventListener('click', () => {
-  const row = currentRow();
-  if (!row) return;
-  row.skipped = !row.skipped;
-  pinned = true;
-  renderWorkbench();
-  scheduleSave();
-  announce(row.skipped ? 'Line skipped. You can return it to the queue.' : 'Line returned to the queue.');
-});
-ui.notes.addEventListener('input', () => {
-  const row = currentRow();
-  if (!row) return;
-  row.notes = ui.notes.value;
-  pinned = true;
-  showStatus(row);
-  renderQueue();
-  scheduleSave();
-});
-ui['gap-next'].addEventListener('input', () => {
-  const row = currentRow();
-  if (!row) return;
-  row.nextStep = ui['gap-next'].value;
-  pinned = true;
-  scheduleSave();
-});
-ui['load-example'].addEventListener('click', () => requestReset(sample));
-ui.clear.addEventListener('click', () => requestReset({ requirements: '', resume: '' }));
-ui['cancel-discard'].addEventListener('click', () => ui['discard-dialog'].close());
-ui['confirm-discard'].addEventListener('click', () => {
-  ui['discard-dialog'].close();
-  resetDraft(pendingReset);
-  writeDraft();
-  openView(pendingReset === sample ? 'workbench' : 'sources', true);
-  announce(pendingReset === sample ? 'Sample reloaded.' : 'Draft discarded.');
-});
-ui.download.addEventListener('click', download);
-ui.print.addEventListener('click', () => window.print());
-window.addEventListener('beforeprint', renderPacket);
+  // resume-import.js reads whatever file ends up in the input.
+  const carriesFile = event => [...event.dataTransfer?.types ?? []].includes('Files');
+  for (const type of ['dragenter', 'dragover']) {
+    ui['drop-zone'].addEventListener(type, event => {
+      if (!carriesFile(event)) return;
+      event.preventDefault();
+      ui['drop-zone'].dataset.over = '';
+    });
+  }
+  ui['drop-zone'].addEventListener('dragleave', event => {
+    if (!ui['drop-zone'].contains(event.relatedTarget)) delete ui['drop-zone'].dataset.over;
+  });
+  ui['drop-zone'].addEventListener('drop', event => {
+    if (!carriesFile(event)) return;
+    event.preventDefault();
+    delete ui['drop-zone'].dataset.over;
+    if (!event.dataTransfer.files.length || ui['resume-file'].disabled) return;
+    ui['resume-file'].files = event.dataTransfer.files;
+    ui['resume-file'].dispatchEvent(new Event('change', { bubbles: true }));
+  });
 
-window.SkillBridgeInterview.isSample = isPristineSample;
-loadDraft();
+  let pendingReset;
+  function resetPrep(source) {
+    cancelSave();
+    prep = store.newPrep({ ...source, id: prep.id });
+    writePrep();
+    showPrep();
+  }
+
+  function requestReset(source) {
+    if (!prep.requirements && !prep.resume && !prep.archive.size) {
+      resetPrep(source);
+      ui.requirements.focus();
+      return;
+    }
+    pendingReset = source;
+    ui['discard-dialog'].showModal();
+  }
+
+  ui['load-example'].addEventListener('click', () => requestReset(store.sample));
+  ui.clear.addEventListener('click', () => requestReset({ requirements: '', resume: '' }));
+  ui['cancel-discard'].addEventListener('click', () => ui['discard-dialog'].close());
+  ui['confirm-discard'].addEventListener('click', () => {
+    ui['discard-dialog'].close();
+    resetPrep(pendingReset);
+    openView(pendingReset === store.sample ? 'workbench' : 'sources', true);
+    announce(pendingReset === store.sample ? 'Sample reloaded.' : 'Draft discarded.');
+  });
+
+  // ---- Workbench: the list of requirements ----------------------------------------------
+
+  function queueItem(row) {
+    const [state, label] = store.statusOf(row);
+    const title = make('span', { className: 'queue-text', dir: 'auto', title: row.quote }, row.quote);
+    const item = make('button', { type: 'button', className: 'queue-item', 'aria-current': row.id === prep.activeId ? 'true' : null },
+      make('span', { className: 'stone', 'aria-hidden': 'true', dataset: { state } }), title, make('span', 'queue-state', label));
+    item.addEventListener('click', () => {
+      ui['queue-sheet'].close();
+      setActive(row);
+    });
+    return make('li', '', item);
+  }
+
+  function fillQueue(list) {
+    const skipped = prep.rows.filter(row => row.skipped);
+    const wasOpen = list.querySelector('details')?.open;
+    list.replaceChildren(...prep.rows.filter(row => !row.skipped).map(queueItem));
+    if (!skipped.length) return;
+    list.append(make('li', '', make('details', { className: 'queue-skipped', open: wasOpen || skipped.some(row => row.id === prep.activeId) },
+      make('summary', '', 'Skipped lines (' + skipped.length + ')'), make('ol', 'queue-list', ...skipped.map(queueItem)))));
+  }
+
+  function renderQueue() {
+    const list = ui['queue-list'];
+    const top = list.scrollTop;
+    fillQueue(list);
+    list.scrollTop = top;
+    const active = list.querySelector('[aria-current="true"]');
+    if (active && list.clientHeight) {
+      const box = list.getBoundingClientRect();
+      const item = active.getBoundingClientRect();
+      if (item.top < box.top) list.scrollTop -= box.top - item.top + 5;
+      else if (item.bottom > box.bottom) list.scrollTop += item.bottom - box.bottom + 5;
+    }
+    const next = store.nextRow(prep);
+    ui.next.disabled = !next;
+    ui['next-label'].textContent = next?.reason === 'practise' ? 'Next to practise' : 'Next unanswered';
+  }
+
+  function setActive(row, { focus = true } = {}) {
+    prep.activeId = row.id;
+    prep.pinned = true;
+    ui.covers.open = ui['question-choice'].open = false;
+    renderWorkbench();
+    scheduleSave();
+    if (!focus) return;
+    ui['active-title'].focus({ preventScroll: true });
+    if (ui.active.getBoundingClientRect().top < 0) ui.active.scrollIntoView({ block: 'start' });
+  }
+
+  // Steps through the list in order; skipped lines are left out.
+  function step(by) {
+    const list = prep.rows.filter(row => !row.skipped || row.id === prep.activeId);
+    const target = list[list.findIndex(row => row.id === prep.activeId) + by];
+    if (target) setActive(target);
+  }
+
+  ui.previous.addEventListener('click', () => step(-1));
+  ui.following.addEventListener('click', () => step(1));
+  ui.next.addEventListener('click', () => {
+    const next = store.nextRow(prep);
+    if (next) setActive(next.row);
+  });
+  ui['queue-open'].addEventListener('click', () => {
+    fillQueue(ui['queue-sheet-list']);
+    ui['queue-sheet'].showModal();
+    const active = ui['queue-sheet-list'].querySelector('[aria-current="true"]');
+    active?.scrollIntoView({ block: 'nearest' });
+    active?.focus({ preventScroll: true });
+  });
+  ui['queue-close'].addEventListener('click', () => ui['queue-sheet'].close());
+  ui['queue-sheet'].addEventListener('click', event => { if (event.target === ui['queue-sheet']) ui['queue-sheet'].close(); });
+
+  // ---- Workbench: evidence ---------------------------------------------------------------
+
+  // After any change to the current row.
+  function rowChanged(message) {
+    prep.pinned = true;
+    renderWorkbench();
+    renderBar();
+    scheduleSave();
+    if (message) announce(message);
+  }
+
+  function attach(row, result) {
+    row.attachment = result.passage.quote;
+    row.gap = false;
+    row.review = undefined;
+    rowChanged('Passage ' + result.passage.number + ' attached. The follow-up question has updated.');
+    ui.candidates.querySelector('.attached blockquote')?.focus();
+  }
+
+  function candidateFor(row, result, lead) {
+    const { passage, label, marks } = result;
+    const selected = passage.quote === row.attachment;
+    const candidate = make('article', 'candidate' + (label ? ' suggested' : '') + (selected ? ' attached' : ''));
+    const name = 'Passage ' + passage.number;
+    const quote = make('blockquote', { dir: 'auto' });
+    let position = passage.quote.length - store.withoutBullet(passage.quote).length;
+    for (const mark of marks) {
+      quote.append(passage.quote.slice(position, mark.start), make('mark', '', passage.quote.slice(mark.start, mark.end)));
+      position = mark.end;
+    }
+    quote.append(passage.quote.slice(position));
+    candidate.append(make('div', 'candidate-meta', selected && make('span', 'attached-tag', icon('check'), 'Attached'),
+      make('span', '', name), label && make('span', 'match', label)), quote);
+    if (selected) {
+      quote.tabIndex = -1;
+      return candidate;
+    }
+    const change = row.attachment !== undefined;
+    const text = change ? 'Use this passage' : 'Attach passage';
+    candidate.append(button(text, { className: lead && !change && !row.gap ? 'button primary' : 'button', 'aria-label': text + ': ' + name, onClick: () => attach(row, result) }));
+    return candidate;
+  }
+
+  function renderCandidates(row) {
+    const results = store.findPassages(row.quote, prep.passages);
+    const wasOpen = ui.candidates.querySelector('details')?.open;
+    const sameRow = ui.candidates.dataset.row === String(row.id);
+    ui.candidates.dataset.row = row.id;
+    ui.candidates.replaceChildren();
+    if (!prep.passages.length) {
+      ui.candidates.append(make('p', 'help', 'There is nothing to choose from yet.'), button('Add résumé excerpts', { onClick: () => {
+        openView('sources');
+        ui.resume.focus();
+      } }));
+      return results;
+    }
+    const all = [...results.suggested, ...results.other];
+    const selected = row.attachment === undefined ? undefined : all.find(result => result.passage.quote === row.attachment);
+    const lead = (results.suggested.length ? results.suggested : results.other).slice(0, 3);
+    const visible = selected ? [selected, ...lead.filter(result => result !== selected)] : lead;
+    ui.candidates.append(...visible.map((result, index) => candidateFor(row, result, index === 0)));
+    const remaining = all.filter(result => !visible.includes(result));
+    if (!remaining.length) return results;
+    const list = make('div', 'more-end');
+    const more = make('details', { className: 'more', open: Boolean(sameRow && wasOpen) },
+      make('summary', '', 'Browse ' + remaining.length + ' more ' + (remaining.length === 1 ? 'passage' : 'passages')), list);
+    const fillMore = () => {
+      if (more.open && !list.firstChild) list.append(...remaining.map(result => candidateFor(row, result)));
+    };
+    more.addEventListener('toggle', fillMore);
+    fillMore();
+    ui.candidates.append(more);
+    return results;
+  }
+
+  function renderEvidence(row) {
+    const { suggested } = renderCandidates(row);
+    const attached = row.attachment !== undefined;
+    const message = row.review === 'duplicate' ? 'This repeat changed. Check the evidence again.' :
+      row.review ? 'The attached passage changed or was removed. Choose current evidence.' :
+      row.skipped ? 'This line is outside the prep packet until you return it to the queue.' :
+      prep.passages.length && !suggested.length && !attached && !row.gap ? 'No shared words found. You can still attach a passage.' : '';
+    ui['evidence-note'].textContent = message;
+    ui['evidence-note'].hidden = !message;
+    ui['evidence-note'].dataset.tone = row.review ? 'warn' : '';
+    ui['evidence-title'].textContent = attached ? 'Your evidence' : row.gap ? 'No example yet' : 'Choose evidence';
+    ui['evidence-help'].textContent = attached ? 'Swap it for another passage at any time.' :
+      row.gap ? 'Say so plainly in the interview, then say what you would do about it.' : 'Pick the passage you can talk about. Shared wording is highlighted.';
+    ui.gap.hidden = row.skipped;
+    ui.gap.textContent = attached ? 'Remove attachment' : row.gap ? 'Reopen gap' : 'Mark as gap';
+    ui.skip.textContent = row.skipped ? 'Return to queue' : 'Skip this line';
+    ui['gap-next-panel'].hidden = row.skipped || attached || !(row.gap || row.nextStep?.trim());
+    if (ui['gap-next'].value !== (row.nextStep ?? '')) ui['gap-next'].value = row.nextStep ?? '';
+  }
+
+  ui.gap.addEventListener('click', () => {
+    const row = currentRow();
+    if (!row) return;
+    const removing = row.attachment !== undefined;
+    row.attachment = undefined;
+    row.review = undefined;
+    row.gap = !removing && !row.gap;
+    rowChanged(removing ? 'Attachment removed.' : row.gap ? 'Requirement marked as a gap.' : 'Requirement reopened.');
+  });
+  ui.skip.addEventListener('click', () => {
+    const row = currentRow();
+    if (!row) return;
+    store.setSkipped(row, !row.skipped);
+    rowChanged(row.skipped ? 'Line skipped. You can return it to the queue.' : 'Line returned to the queue.');
+  });
+  ui['gap-next'].addEventListener('input', () => {
+    const row = currentRow();
+    if (!row) return;
+    row.nextStep = ui['gap-next'].value;
+    prep.pinned = true;
+    scheduleSave();
+  });
+
+  // ---- Workbench: rehearse -----------------------------------------------------------------
+
+  const kindLabel = question => question.kind === 'technical' ? bank.skills[question.skill] : 'Your experience';
+
+  function renderQuestions(row, question) {
+    const list = store.questionsOf(row);
+    ui['question-count'].textContent = 'Choose from ' + list.length + ' questions';
+    ui['question-list'].replaceChildren(make('legend', 'visually-hidden', 'Question to rehearse'), ...list.map(item => {
+      const input = make('input', { type: 'radio', name: 'desk-question', value: item.id, checked: item.id === question.id });
+      input.addEventListener('change', () => {
+        row.question = item.id;
+        ui.covers.open = false;
+        rowChanged();
+        ui['question-list'].querySelector('input:checked')?.focus();
+      });
+      const answer = store.answerOf(row, item.id);
+      const facts = [store.writtenIn(answer) && 'has notes', answer.rating && 'rated ' + store.ratingLabel[answer.rating].toLowerCase()].filter(Boolean);
+      return make('label', 'question-option', input, make('span', '', item.text,
+        make('span', 'question-kind', [kindLabel(item), ...facts].join(', '))));
+    }));
+  }
+
+  // A row of three choices. onChange gets the key, or null when cleared.
+  function ratingControl(container, { name, legend, value, onChange }) {
+    const pills = store.ratings.map(rating => {
+      const input = make('input', { type: 'radio', name, value: rating.key, checked: rating.key === value });
+      input.addEventListener('change', () => onChange(rating.key));
+      return make('label', { className: 'rating', dataset: { rating: rating.key } }, input,
+        make('span', { className: 'stone', 'aria-hidden': 'true', dataset: { state: rating.key } }), rating.label);
+    });
+    const clear = value && button('Clear', { className: 'text-button', 'aria-label': 'Clear rating', onClick: () => {
+      onChange(null);
+      container.querySelector('input')?.focus();
+    } });
+    container.replaceChildren(make('legend', '', legend), make('div', 'ratings', ...pills, clear));
+  }
+
+  function renderRating(row) {
+    ratingControl(ui['desk-rating'], { name: 'desk-rating', legend: 'How ready is this answer?', value: store.answerOf(row).rating, onChange: rating => {
+      const focused = document.activeElement?.value;
+      store.editAnswer(row).rating = rating;
+      rowChanged();
+      if (rating && focused) ui['desk-rating'].querySelector('input[value="' + rating + '"]')?.focus();
+    } });
+  }
+
+  const starFields = new Map();
+  for (const part of bank.starPrompts) {
+    const field = make('textarea', { id: 'star-' + part.key, rows: part.key === 'action' ? 4 : 2, dir: 'auto', autocomplete: 'off', 'aria-describedby': 'star-help-' + part.key });
+    field.addEventListener('input', () => {
+      const row = currentRow();
+      if (!row) return;
+      store.editAnswer(row).parts[part.key] = field.value;
+      notesChanged(row);
+    });
+    starFields.set(part.key, field);
+    ui['notes-star'].append(make('div', 'star-part', make('label', { htmlFor: 'star-' + part.key }, part.label),
+      make('span', 'star-time', 'about ' + part.seconds + ' seconds'),
+      make('p', { className: 'help', id: 'star-help-' + part.key }, part.prompt), field));
+  }
+
+  function renderNotes(row) {
+    const answer = store.answerOf(row);
+    const star = answer.mode === 'star';
+    ui['mode-free'].setAttribute('aria-pressed', String(!star));
+    ui['mode-star'].setAttribute('aria-pressed', String(star));
+    ui['notes-free'].hidden = star;
+    ui['notes-star'].hidden = !star;
+    if (ui.notes.value !== answer.notes) ui.notes.value = answer.notes;
+    for (const [part, field] of starFields) if (field.value !== (answer.parts[part] ?? '')) field.value = answer.parts[part] ?? '';
+    // The other form keeps its text, so show it instead of hiding what they wrote.
+    const other = store.writtenIn({ ...answer, mode: star ? 'free' : 'star', ...(star ? { parts: {} } : { notes: '' }) });
+    ui['other-notes'].hidden = !other;
+    if (other) {
+      ui['other-notes-label'].textContent = star ? 'Your free notes' : 'Your STAR notes';
+      ui['other-notes-text'].textContent = other.notes ?? other.parts.map(part => part.label + '\n' + part.text).join('\n\n');
+    }
+    renderChecks(answer);
+  }
+
+  function renderChecks(answer) {
+    const written = store.writtenIn(answer);
+    ui.checks.hidden = !written;
+    if (!written) return;
+    const results = bank.answerChecks(written.text);
+    const passed = results.filter(result => result.ok).length;
+    ui['checks-summary'].textContent = 'Quick checks: ' + passed + ' of ' + results.length + ' look good';
+    ui['checks-list'].replaceChildren(...results.map(result => make('li', { dataset: { ok: String(result.ok) } },
+      result.ok ? icon('check') : make('span', { className: 'check-open', 'aria-hidden': 'true' }),
+      make('div', '', make('p', 'check-label', result.label, make('span', 'visually-hidden', result.ok ? ': yes' : ': not yet')), make('p', 'help', result.hint)))));
+  }
+
+  // Typing must not rebuild the fields, so only what depends on the text updates.
+  function notesChanged(row) {
+    prep.pinned = true;
+    showRowStatus(row);
+    renderQueue();
+    renderChecks(store.answerOf(row));
+    renderBar();
+    scheduleSave();
+  }
+
+  ui.notes.addEventListener('input', () => {
+    const row = currentRow();
+    if (!row) return;
+    store.editAnswer(row).notes = ui.notes.value;
+    notesChanged(row);
+  });
+  for (const mode of ['free', 'star']) {
+    ui['mode-' + mode].addEventListener('click', () => {
+      const row = currentRow();
+      if (!row || store.answerOf(row).mode === mode) return;
+      store.editAnswer(row).mode = mode;
+      rowChanged();
+    });
+  }
+  ui['checks-note'].textContent = bank.answerChecksNote;
+  ui['practise-one'].addEventListener('click', () => {
+    const row = currentRow();
+    if (!row) return;
+    openView('practice');
+    window.dispatchEvent(new CustomEvent('skillbridge:interview-practise', { detail: { question: store.questionOf(row), key: row.key, requirement: row.quote } }));
+  });
+
+  function renderRehearsal(row) {
+    const question = store.questionOf(row);
+    ui['practice-question'].textContent = question.text;
+    ui['follow-up'].replaceChildren(...question.followUps.map(text => make('p', '', text)));
+    ui['covers-list'].replaceChildren(...question.covers.map(text => make('li', '', text)));
+    renderQuestions(row, question);
+    renderNotes(row);
+    renderRating(row);
+  }
+
+  function showRowStatus(row) {
+    const [state, label] = store.statusOf(row);
+    ui['active-status'].dataset.state = state;
+    ui['active-status'].textContent = label;
+  }
+
+  function renderWorkbench() {
+    const row = currentRow();
+    renderQueue();
+    ui.active.hidden = !row;
+    ui.empty.hidden = Boolean(row);
+    ui.workbench.classList.toggle('is-empty', !row);
+    if (!row) return;
+    const included = prep.rows.filter(item => !item.skipped);
+    const at = included.indexOf(row);
+    ui.position.textContent = at < 0 ? 'Skipped line' : 'Requirement ' + (at + 1) + ' of ' + included.length;
+    ui['queue-open-text'].textContent = at < 0 ? 'Skipped line' : (at + 1) + ' of ' + included.length;
+    const walk = prep.rows.filter(item => !item.skipped || item === row);
+    ui.previous.disabled = walk[0] === row;
+    ui.following.disabled = walk.at(-1) === row;
+    ui['active-title'].textContent = row.quote;
+    showRowStatus(row);
+    renderEvidence(row);
+    renderRehearsal(row);
+  }
+
+  ui['empty-sources'].addEventListener('click', () => openView('sources', true));
+
+  // ---- Tabs ------------------------------------------------------------------------------
+
+  function showPrep() {
+    renderSetup();
+    renderWorkbench();
+    renderBar();
+    ui['title-hint'].hidden = !(prep.guessed.title || prep.guessed.company);
+    notify();
+  }
+
+  function showView(name, focus = false) {
+    view = name;
+    closeMenu();
+    for (const [tab, control] of Object.entries(tabs)) {
+      control.setAttribute('aria-pressed', String(tab === name));
+      ui[tab].hidden = tab !== name;
+    }
+    tabs[name].scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    if (name === 'workbench') renderQueue();
+    if (name === 'sources') ui['use-resume'].hidden = !savedResumeText();
+    window.dispatchEvent(new CustomEvent('skillbridge:interview-tab', { detail: { tab: name } }));
+    if (!focus) return;
+    if (name === 'sources') ui.requirements.focus();
+    else if (name === 'workbench') (currentRow() ? ui['active-title'] : ui['empty-title']).focus();
+    else ui[name].querySelector('h2')?.focus();
+  }
+
+  // User-initiated changes also update the address bar (see shell.js).
+  function openView(name, focus = false) {
+    showView(name, focus);
+    window.SkillBridgeShell.tabChanged('interview', name);
+  }
+
+  window.addEventListener('skillbridge:view', ({ detail }) => {
+    if (detail.path === 'interview') showView(detail.tab, detail.focus);
+    else if (view === 'practice') window.dispatchEvent(new CustomEvent('skillbridge:interview-tab', { detail: { tab: '' } }));
+  });
+  for (const [name, control] of Object.entries(tabs)) control.addEventListener('click', () => openView(name, true));
+  ui.review.addEventListener('click', () => openView('workbench', true));
+
+  // Opens one requirement on the workbench, with the question that was practised.
+  function openRow(key, question) {
+    const row = prep.rows.find(item => item.key === key);
+    if (!row) return;
+    if (question) row.question = question;
+    openView('workbench');
+    setActive(row);
+    window.scrollTo(0, 0);
+  }
+
+  function start() {
+    const result = store.read();
+    doc = result.doc;
+    if (result.error) showStatus(result.error, true);
+    prep = pickPrep();
+    renderSetup();
+    renderWorkbench();
+    renderBar();
+    ui['title-hint'].hidden = !(prep.guessed.title || prep.guessed.company);
+  }
+
+  start();
+
+  return {
+    openFor, prepFor, showView,
+    isSample: () => store.isPristine(prep),
+    // For the practice and packet tabs.
+    get prep() { return prep; },
+    get doc() { return doc; },
+    commit, openView, openRow, stones, ratingControl,
+    changed: () => { renderWorkbench(); renderBar(); scheduleSave(); },
+    subscribe: listener => { listeners.add(listener); },
+  };
+})();

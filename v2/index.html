@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; connect-src https://api.github.com; base-uri 'none'; object-src 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; connect-src https://api.github.com; media-src blob:; base-uri 'none'; object-src 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#ecf1ef" media="(prefers-color-scheme: light)">
@@ -25,6 +25,7 @@
   <link rel="stylesheet" href="./portfolio.css">
   <link rel="stylesheet" href="./portfolio-share.css">
   <link rel="stylesheet" href="./interview.css">
+  <link rel="stylesheet" href="./interview-practice.css">
   <script src="./dom.js" defer></script>
   <script src="./career-data.js" defer></script>
   <script src="./store.js" defer></script>
@@ -33,7 +34,14 @@
   <script src="./exports.js" defer></script>
   <script src="./plan.js" defer></script>
   <script src="./portfolio.js" defer></script>
+  <script src="./posting-match.js" defer></script>
+  <script src="./resume-model.js" defer></script>
+  <script src="./interview-bank.js" defer></script>
+  <script src="./interview-store.js" defer></script>
+  <script src="./interview-session.js" defer></script>
   <script src="./interview.js" defer></script>
+  <script src="./interview-practice.js" defer></script>
+  <script src="./interview-packet.js" defer></script>
   <script src="./resume-import.js" defer></script>
 </head>
 <body>
@@ -64,6 +72,12 @@
     <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8.5 5.5v13m7-13v13"/></symbol>
     <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.5v.1"/></symbol>
     <symbol id="i-more" viewBox="0 0 24 24"><path d="M6 12h.1M12 12h.1M18 12h.1" stroke-width="3"/></symbol>
+    <symbol id="i-previous" viewBox="0 0 24 24"><path d="M14.5 6.5 9 12l5.5 5.5"/></symbol>
+    <symbol id="i-following" viewBox="0 0 24 24"><path d="M9.5 6.5 15 12l-5.5 5.5"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.1M4.5 12h.1M4.5 17.5h.1"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M13.5 3.5H6.5v17h11v-13zM13.5 3.5v4h4M12 17.5v-6m-2.5 2.5 2.5-2.5 2.5 2.5"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="1.5"/></symbol>
   </svg>
   <div class="app">
   <header class="side">
@@ -230,121 +244,195 @@
     </section>
 
     <div id="interview" hidden>
+    <div class="prep-bar" id="prep-bar">
+      <button type="button" class="prep-switch" id="prep-switch" aria-expanded="false" aria-controls="prep-menu">
+        <span class="prep-names"><span class="visually-hidden">Change job. Now: </span><span class="prep-name" id="prep-name" dir="auto"></span> <span class="prep-company" id="prep-company" dir="auto"></span></span>
+        <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
+      </button>
+      <div class="prep-progress">
+        <div class="stones" id="prep-stones" aria-hidden="true"></div>
+        <p id="progress" class="help"></p>
+      </div>
+      <button type="button" class="button" id="prep-new"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>New job</button>
+      <section class="prep-menu" id="prep-menu" aria-label="Your interview preps" hidden>
+        <ul id="prep-list" class="prep-list"></ul>
+      </section>
+    </div>
     <div class="tabs interview-nav" id="interview-nav" role="group" aria-label="Interview prep views">
-      <button type="button" class="tab" id="workbench-tab" aria-pressed="true" aria-controls="workbench">Workbench</button>
       <button type="button" class="tab" id="sources-tab" aria-pressed="false" aria-controls="sources">Job &amp; résumé</button>
+      <button type="button" class="tab" id="workbench-tab" aria-pressed="true" aria-controls="workbench">Workbench</button>
+      <button type="button" class="tab" id="practice-tab" aria-pressed="false" aria-controls="practice">Practice</button>
       <button type="button" class="tab" id="packet-tab" aria-pressed="false" aria-controls="packet">Prep packet</button>
     </div>
-    <p id="draft-warning" class="evidence-note draft-warning" hidden></p>
-    <section class="panel source-panel" id="sources" aria-labelledby="sources-title" hidden>
-      <div class="panel-header">
-        <div>
-          <h2 id="sources-title">Job &amp; résumé</h2>
-          <p>Your edits update the queue as you type.</p>
+    <p id="draft-warning" class="notice draft-warning" data-tone="warn" hidden></p>
+    <div class="notice sample-note" id="sample" hidden>
+      <p>This is a sample to try things out on.</p>
+      <button type="button" class="button" id="sample-start">Prepare for your own job</button>
+    </div>
+
+    <section class="setup" id="sources" aria-labelledby="sources-title" hidden>
+      <h2 id="sources-title" class="visually-hidden">Job &amp; résumé</h2>
+      <section class="panel setup-part" aria-labelledby="posting-title">
+        <h3 id="posting-title">The job</h3>
+        <div class="setup-names">
+          <div><label for="job-title">Job title</label><input id="job-title" type="text" maxlength="120" autocomplete="off" dir="auto"></div>
+          <div><label for="job-company">Company</label><input id="job-company" type="text" maxlength="120" autocomplete="off" dir="auto"></div>
         </div>
+        <p class="help" id="title-hint" hidden>Read from the posting. Change it if it is wrong.</p>
+        <label for="requirements">Job posting</label>
+        <p id="job-help" class="help">Paste the whole posting or only the requirements, one on each line.</p>
+        <textarea id="requirements" rows="12" aria-describedby="job-help" autocomplete="off" autocapitalize="off" spellcheck="false" dir="auto" placeholder="Paste the posting here"></textarea>
+        <div class="reading">
+          <p class="reading-count" id="posting-count"></p>
+          <p class="help" id="posting-skipped" hidden></p>
+          <div id="posting-skills" hidden></div>
+        </div>
+      </section>
+      <section class="panel setup-part" aria-labelledby="experience-title">
+        <h3 id="experience-title">Your experience</h3>
+        <div class="setup-import">
+          <button type="button" class="button" id="use-resume" hidden>Use my SkillBridge résumé</button>
+          <label class="drop-zone" id="drop-zone" for="resume-file">
+            <input type="file" id="resume-file" class="visually-hidden" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" aria-describedby="resume-import-status">
+            <svg class="icon" aria-hidden="true"><use href="#i-file"/></svg>
+            <span><span class="drop-title">Import a résumé file</span> <span class="help">Drop a PDF or Word .docx here, or press to choose one.</span></span>
+          </label>
+          <p class="help" id="resume-import-status" role="status">The file is read in this browser and is not uploaded.</p>
+        </div>
+        <label for="resume">Résumé excerpts</label>
+        <p id="resume-help" class="help">Start each passage with a bullet, or leave a blank line between them.</p>
+        <textarea id="resume" rows="12" aria-describedby="resume-help" autocomplete="off" autocapitalize="off" spellcheck="false" dir="auto" placeholder="Paste the experience you want to practise"></textarea>
+        <div class="reading">
+          <p class="reading-count" id="resume-count"></p>
+          <p class="help" id="resume-match" hidden></p>
+        </div>
+      </section>
+      <div class="setup-foot">
         <button type="button" class="button primary" id="review">Review evidence</button>
-      </div>
-      <div class="source-fields">
-        <div>
-          <label for="requirements">Job posting</label>
-          <p id="job-help" class="help">Paste the requirements section or a list of criteria.</p>
-          <textarea id="requirements" rows="7" aria-describedby="job-help" autocomplete="off" autocapitalize="off" spellcheck="false" dir="auto" placeholder="Paste job criteria here"></textarea>
-        </div>
-        <div>
-          <label for="resume">Résumé excerpts</label>
-          <p id="resume-help" class="help">Use bullets or a blank line between passages.</p>
-          <textarea id="resume" rows="7" aria-describedby="resume-help" autocomplete="off" autocapitalize="off" spellcheck="false" dir="auto" placeholder="Paste the experience you want to practice"></textarea>
-          <div class="resume-import">
-            <label for="resume-file">Import a résumé file <span class="help">(PDF or Word .docx)</span></label>
-            <input type="file" id="resume-file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" aria-describedby="resume-import-status">
-            <p class="help" id="resume-import-status" role="status">The file is read in this browser and is not uploaded.</p>
-          </div>
-        </div>
-      </div>
-      <div class="source-actions">
         <button type="button" class="text-button" id="load-example">Reload sample</button>
         <button type="button" class="text-button" id="clear">Start blank</button>
+        <p class="help" id="draft-status" role="status">Saved in this browser only, as you type.</p>
       </div>
-      <p class="help" id="draft-status" role="status">Your posting, excerpts and answer notes are saved in this browser only. Reload sample or Start blank to erase them.</p>
     </section>
 
     <div id="workbench" class="workbench">
       <aside class="queue" aria-labelledby="queue-title">
-        <div class="queue-head">
-          <div>
-            <h2 id="queue-title">Requirements</h2>
-            <p id="progress" class="progress"></p>
-          </div>
-          <span id="sample" class="sample" hidden>Sample</span>
-        </div>
+        <h2 id="queue-title">Requirements</h2>
         <ol id="queue-list" class="queue-list"></ol>
       </aside>
 
       <div class="desk">
-        <section id="empty" class="empty" hidden aria-labelledby="empty-title">
+        <section id="empty" class="empty-state" hidden aria-labelledby="empty-title">
           <h2 id="empty-title" tabindex="-1">Add a job requirement</h2>
-          <p>Paste the part of the posting you want to practice.</p>
-          <button type="button" class="button primary" id="empty-sources">Edit job &amp; résumé</button>
+          <p>Paste the posting for the job you want. Each requirement becomes something to prepare: an example of your own, a question and your answer.</p>
+          <div class="actions"><button type="button" class="button primary" id="empty-sources">Add the job posting</button></div>
         </section>
-        <section id="active" aria-labelledby="active-title" hidden>
+        <section id="active" class="active" aria-labelledby="active-title" hidden>
           <header class="active-head">
-            <div class="active-heading">
-              <div class="active-meta">
-                <span id="position"></span>
-                <span id="active-status" class="status"></span>
-              </div>
-              <h2 id="active-title" dir="auto" tabindex="-1"></h2>
+            <div class="stepper" role="group" aria-label="Move between requirements">
+              <button type="button" class="icon-button" id="previous" aria-label="Previous requirement"><svg class="icon" aria-hidden="true"><use href="#i-previous"/></svg></button>
+              <button type="button" class="queue-open" id="queue-open" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg><span id="queue-open-text"></span><span class="visually-hidden">. Open the list of requirements</span></button>
+              <button type="button" class="icon-button" id="following" aria-label="Next requirement"><svg class="icon" aria-hidden="true"><use href="#i-following"/></svg></button>
             </div>
-            <div class="active-actions">
-              <button type="button" id="next" class="button next">Next unanswered<span class="icon-arrow" aria-hidden="true"></span></button>
-              <a href="#rehearse-title" class="button jump-rehearse">Rehearse</a>
+            <div class="active-meta">
+              <span id="position"></span>
+              <span id="active-status" class="status"></span>
+              <a href="#rehearse-title" class="jump-rehearse">Rehearse</a>
             </div>
+            <h2 id="active-title" dir="auto" tabindex="-1"></h2>
           </header>
 
           <div class="desk-grid">
             <section class="evidence" aria-labelledby="evidence-title">
               <h3 id="evidence-title">Choose evidence</h3>
-              <p class="help" id="evidence-help">Shared wording is highlighted. Choose the passage you can speak to.</p>
-              <p id="evidence-note" class="evidence-note" hidden></p>
-              <div id="candidates"></div>
-              <div class="evidence-actions">
-                <button type="button" class="text-button" id="gap">Mark as gap</button>
-                <button type="button" class="text-button" id="skip">Skip this line</button>
+              <p class="help" id="evidence-help"></p>
+              <p id="evidence-note" class="notice evidence-note" hidden></p>
+              <div id="gap-next-panel" class="gap-next" hidden>
+                <label for="gap-next">Next step for this gap</label>
+                <textarea id="gap-next" rows="3" autocomplete="off" dir="auto" placeholder="What will I find, build or learn?"></textarea>
               </div>
+              <div id="candidates"></div>
+              <button type="button" class="text-button" id="gap">Mark as gap</button>
             </section>
 
             <section class="rehearsal" aria-labelledby="rehearse-title">
               <h3 id="rehearse-title" tabindex="-1">Rehearse</h3>
-              <div class="questions">
-                <p class="question" id="practice-question"></p>
-                <p class="question-label" id="follow-up-label">Follow-up</p>
-                <p id="follow-up"></p>
+              <p class="question" id="practice-question"></p>
+              <details class="question-choice" id="question-choice">
+                <summary id="question-count"></summary>
+                <fieldset id="question-list"></fieldset>
+              </details>
+              <div class="follow-ups">
+                <h4 id="follow-up-label">They may follow up with</h4>
+                <div id="follow-up"></div>
               </div>
-              <label for="notes">Your answer notes</label>
-              <textarea id="notes" rows="5" autocomplete="off" dir="auto" placeholder="What I did, how I did it, and what happened"></textarea>
-              <div id="gap-next-panel" class="gap-next" hidden>
-                <label for="gap-next">Next step for this gap</label>
-                <textarea id="gap-next" rows="3" autocomplete="off" dir="auto" placeholder="What evidence will I find or build?"></textarea>
+              <details class="covers" id="covers">
+                <summary>Show what a strong answer covers</summary>
+                <ul id="covers-list"></ul>
+              </details>
+              <div class="notes-head">
+                <h4>Your answer</h4>
+                <div class="tabs" role="group" aria-label="How to take notes">
+                  <button type="button" class="tab" id="mode-free" aria-pressed="true">Free notes</button>
+                  <button type="button" class="tab" id="mode-star" aria-pressed="false">STAR</button>
+                </div>
               </div>
+              <div id="notes-free">
+                <label for="notes" class="visually-hidden">Your answer notes</label>
+                <textarea id="notes" rows="7" autocomplete="off" dir="auto" placeholder="What I did, how I did it, and what happened"></textarea>
+              </div>
+              <div id="notes-star" class="notes-star" hidden></div>
+              <details class="other-notes" id="other-notes" hidden>
+                <summary id="other-notes-label"></summary>
+                <p id="other-notes-text" dir="auto"></p>
+              </details>
+              <details class="checks" id="checks" hidden>
+                <summary id="checks-summary"></summary>
+                <ul id="checks-list"></ul>
+                <p class="help" id="checks-note"></p>
+              </details>
+              <button type="button" class="button" id="practise-one"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>Practise this out loud</button>
+              <fieldset class="rating-field" id="desk-rating"></fieldset>
             </section>
           </div>
+          <footer class="active-foot">
+            <button type="button" class="text-button" id="skip">Skip this line</button>
+            <button type="button" id="next" class="button primary"><span id="next-label">Next unanswered</span></button>
+          </footer>
         </section>
       </div>
     </div>
 
-    <section id="packet" class="panel packet" aria-labelledby="packet-title" hidden>
-      <div class="panel-header">
+    <section id="practice" class="practice" aria-label="Practice" hidden>
+      <div class="stage" id="stage"></div>
+      <div id="practice-below"></div>
+      <p id="practice-status" class="visually-hidden" role="status"></p>
+    </section>
+
+    <section id="packet" class="packet" aria-labelledby="packet-title" hidden>
+      <div class="packet-head">
         <div>
           <h2 id="packet-title" tabindex="-1">Prep packet</h2>
-          <p id="packet-summary"></p>
+          <p id="packet-summary" class="help"></p>
         </div>
-        <div class="packet-actions">
-          <button type="button" class="button" id="download">Download text</button>
-          <button type="button" class="button primary" id="print">Print / save PDF</button>
+        <div class="actions packet-actions">
+          <button type="button" class="button" id="download"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Download text</button>
+          <button type="button" class="button primary" id="print"><svg class="icon" aria-hidden="true"><use href="#i-print"/></svg>Print / save PDF</button>
         </div>
       </div>
-      <p id="download-error" class="evidence-note" role="alert" hidden></p>
-      <div id="packet-body"></div>
+      <p id="download-error" class="notice" data-tone="warn" role="alert" hidden></p>
+      <div class="packet-layout">
+        <div class="panel packet-sheet" id="packet-body"></div>
+        <aside class="packet-side" id="packet-side" aria-labelledby="ask-title">
+          <h3 id="ask-title" tabindex="-1">Questions to ask them</h3>
+          <p class="help">Tick two or three. They go on your packet.</p>
+          <form class="ask-own" id="ask-form">
+            <label for="ask-own">Add your own question</label>
+            <div class="ask-own-row"><input id="ask-own" type="text" maxlength="300" autocomplete="off" dir="auto"><button type="submit" class="button">Add</button></div>
+          </form>
+          <div id="ask-list"></div>
+        </aside>
+      </div>
     </section>
     </div>
     <article id="career-print-document" hidden aria-label="Print document"></article>
@@ -367,11 +455,31 @@
   <div class="toasts" id="toasts" role="status"></div>
   <dialog id="discard-dialog" aria-labelledby="discard-title" aria-describedby="discard-message">
     <h2 id="discard-title">Discard this draft?</h2>
-    <p id="discard-message">This erases the pasted text, attachments and answer notes saved in this browser.</p>
+    <p id="discard-message">This erases the posting, the excerpts, the attachments and the answer notes of this job. Other jobs stay as they are.</p>
     <div class="dialog-actions">
       <button type="button" class="button" id="cancel-discard" autofocus>Keep draft</button>
-      <button type="button" class="button primary" id="confirm-discard">Discard draft</button>
+      <button type="button" class="button danger" id="confirm-discard">Discard draft</button>
     </div>
+  </dialog>
+  <dialog id="rename-dialog" aria-labelledby="rename-heading">
+    <h2 id="rename-heading">Name this prep</h2>
+    <form method="dialog" id="rename-form">
+      <label for="rename-title">Title</label>
+      <input id="rename-title" type="text" maxlength="120" autocomplete="off" dir="auto">
+      <label for="rename-company">Company</label>
+      <input id="rename-company" type="text" maxlength="120" autocomplete="off" dir="auto">
+      <div class="dialog-actions">
+        <button class="button" value="cancel" formnovalidate>Cancel</button>
+        <button class="button primary" value="save">Save name</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog class="sheet" id="queue-sheet" aria-labelledby="queue-sheet-title">
+    <div class="sheet-head">
+      <h2 id="queue-sheet-title">Requirements</h2>
+      <button type="button" class="icon-button" id="queue-close" aria-label="Close the list"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+    <ol id="queue-sheet-list" class="queue-list"></ol>
   </dialog>
   <dialog id="clear-career-dialog" aria-labelledby="clear-career-title">
     <h2 id="clear-career-title">Clear saved career data?</h2>

@@ -2,9 +2,9 @@
 
 // The app shell: which view is on screen, its address, its heading, and short
 // messages. Each view has its own fragment route (#/plan, #/portfolio,
-// #/interview, #/interview/job, #/interview/packet) so it can be linked, reloaded
-// and reached with back and forward. Fragments survive the legacy saake.dev 307
-// and need no server rewrites.
+// #/interview, and #/interview/job, /practice and /packet) so it can be linked,
+// reloaded and reached with back and forward. Fragments survive the legacy
+// saake.dev 307 and need no server rewrites.
 window.SkillBridgeShell = (() => {
   const { byId, make } = window.SkillBridgeDom;
 
@@ -17,7 +17,7 @@ window.SkillBridgeShell = (() => {
       description: 'Pick the projects that make your case, then share them as a link or a file.' },
     interview: { id: 'interview', title: 'Interview prep',
       description: 'Find a real example for each requirement, then practise telling the story.',
-      tabs: { '': 'workbench', job: 'sources', packet: 'packet' } },
+      tabs: { '': 'workbench', job: 'sources', practice: 'practice', packet: 'packet' } },
   };
   const currentTab = {};
   for (const [path, view] of Object.entries(views)) if (view.tabs) currentTab[path] = '';
