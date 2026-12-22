@@ -54,6 +54,7 @@ const pairs = [
   ...['canvas', 'paper', 'sunk', 'soft', 'hover', 'field', 'mark', 'brand-soft', 'signal-soft'].map(bg => ['ink', bg, text]),
   ...['canvas', 'paper', 'sunk', 'soft', 'field'].map(bg => ['muted', bg, text]),
   ...['canvas', 'paper', 'sunk', 'soft', 'hover', 'brand-soft'].map(bg => ['brand-text', bg, text]),
+  ['deep', 'on-deep', text], ['deep', 'on-deep-muted', text],
   ['brand-ink', 'brand', text], ['brand-ink', 'brand-hover', text],
   ['signal-ink', 'signal', text], ['signal-text', 'signal-soft', text], ['signal-text', 'paper', text],
   ...['paper', 'canvas', 'sunk', 'danger-soft'].map(bg => ['danger', bg, text]),

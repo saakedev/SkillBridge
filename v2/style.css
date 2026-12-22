@@ -264,6 +264,7 @@ dialog p { margin-block-start: .5rem; color: var(--muted); }
 }
 .toast button { min-block-size: 32px; padding: 0 .3rem; border: 0; background: transparent; color: var(--signal); font-weight: 700; text-decoration: underline; text-underline-offset: .2em; }
 :root[data-theme="dark"] .toast button { color: var(--brand-soft); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .toast button { color: var(--brand-soft); } }
 
 /* ---- App shell ------------------------------------------------------------ */
 .app { display: grid; grid-template-columns: 15.5rem minmax(0, 1fr); min-block-size: 100dvh; }
