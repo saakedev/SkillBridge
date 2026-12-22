@@ -5,30 +5,47 @@
 }
 .bridge-panel h2 { font-size: var(--text-2xl); font-weight: 800; letter-spacing: -.02em; }
 .bridge-panel > p, .bridge-panel .help { max-inline-size: 62ch; margin-block-start: .4rem; color: var(--on-deep-muted); }
+
+/* The drawing. Colours come from the four properties, so an arch can stand on
+   the deep panel or on paper. */
+.bridge-arch {
+  --stone: var(--on-deep); --stone-seen: color-mix(in srgb, var(--on-deep) 22%, var(--deep)); --stone-line: var(--on-deep-rule); --stone-next: var(--signal);
+  display: block; inline-size: 100%; block-size: clamp(3.4rem, 9vw, 7rem); overflow: visible;
+}
+.bridge-ghost { fill: transparent; transition: fill var(--motion) ease; }
+.bridge-outline { fill: none; stroke: var(--stone-line); stroke-width: 2; stroke-dasharray: 5 5; }
+.bridge-fill { fill: var(--stone); transition: clip-path 500ms cubic-bezier(.3, .7, .2, 1); }
+.bridge-arch[data-state="evidence"] .bridge-ghost { fill: var(--stone-seen); }
+.bridge-arch:is([data-state="evidence"], [data-state="built"]) .bridge-outline { stroke: none; }
+.bridge-arch[data-next] .bridge-outline { stroke: var(--stone-next); stroke-width: 3; stroke-dasharray: none; }
+.bridge-arch[data-next] .bridge-fill { fill: var(--stone-next); }
+
 .bridge {
   display: grid; grid-template-columns: repeat(var(--spans), minmax(0, 1fr)); margin-block-start: 1.6rem; padding: 0; list-style: none;
 }
+/* Each arch reaches a pixel into the next one. Columns end on fractions of a
+   pixel and would otherwise leave a hairline between two solid arches. */
+.bridge .bridge-arch { inline-size: calc(100% + 1px); }
+.bridge-span:last-child .bridge-arch { inline-size: 100%; }
+.bridge-span { position: relative; }
+.bridge-span[data-next] { z-index: 1; }
 .bridge-control {
   display: grid; grid-template-rows: auto auto 1fr; justify-items: center; inline-size: 100%; block-size: 100%; padding: 0; border: 0; background: transparent;
   color: inherit; text-align: center; font-size: var(--text-s); line-height: 1.35;
 }
+.bridge-control > .bridge-arch { justify-self: start; }
 .bridge-control:focus-visible { outline-offset: 4px; border-radius: var(--radius-s); }
-.bridge-arch { display: block; inline-size: 100%; block-size: clamp(3.4rem, 9vw, 7rem); overflow: visible; border-block-end: 2px solid var(--on-deep-rule); }
-.bridge-ghost { fill: transparent; transition: fill var(--motion) ease; }
-.bridge-outline { fill: none; stroke: var(--on-deep-rule); stroke-width: 2; stroke-dasharray: 5 5; }
-.bridge-fill { fill: var(--on-deep); transition: clip-path 500ms cubic-bezier(.3, .7, .2, 1); }
-.bridge-span[data-state="evidence"] .bridge-ghost { fill: #ffffff33; }
-.bridge-span[data-state="evidence"] .bridge-outline, .bridge-span[data-state="built"] .bridge-outline { stroke: none; }
-.bridge-span[data-next] .bridge-outline { stroke: var(--signal); stroke-width: 3; stroke-dasharray: none; }
-.bridge-span[data-next] .bridge-fill { fill: var(--signal); }
-button.bridge-control:hover .bridge-ghost { fill: #ffffff40; }
+button.bridge-control:hover .bridge-arch:not([data-state="built"]) .bridge-ghost { fill: color-mix(in srgb, var(--on-deep) 32%, var(--deep)); }
+button.bridge-control:hover .bridge-label { text-decoration: underline; text-underline-offset: .2em; }
 .bridge-label { margin-block-start: .6rem; padding-inline: .25rem; font-weight: 700; font-size: var(--text-m); overflow-wrap: anywhere; }
 .bridge-detail { padding-inline: .25rem; color: var(--on-deep-muted); }
 .bridge-span[data-next] .bridge-detail { color: var(--signal); font-weight: 650; }
+.bridge[data-dense] .bridge-label { font-size: var(--text-s); }
+
+/* Without room for names under the arches. Screen readers still get them, and the
+   page carries the same names in text. */
 @media (max-width: 44rem) {
-  /* Names don't fit under arches this narrow. Screen readers still get them, and
-     the milestones below carry the same names. */
-  .bridge { margin-block-start: 1.2rem; }
+  .bridge { grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); row-gap: .9rem; margin-block-start: 1.2rem; }
   .bridge-label, .bridge-detail { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .bridge-control { min-block-size: 44px; }
 }
