@@ -9,7 +9,7 @@
 //   repositories() -> every repository that can be chosen, most relevant first
 //   chosen() -> the chosen ones in page order       data() -> what goes into the link
 //   set(field, value), setNote(ref, text), setChosen(ref, on, position), move(ref, step)
-//   add(text) -> { ref } or { error }                remove(ref)
+//   add(text) -> { ref } or { error }                remove(ref) -> function that undoes it
 // Window event `skillbridge:portfolio-change` follows every change, from any tab. Its
 // detail.text is true when only words changed, not the list of projects.
 window.SkillBridgePortfolio = (() => {
@@ -209,8 +209,19 @@ window.SkillBridgePortfolio = (() => {
     return { ref };
   }
 
+  // Returns a function that puts the repository back where it was.
   function remove(ref) {
-    save(current => { current.added = current.added.filter(item => keyOf(item.ref) !== keyOf(ref)); });
+    let removed;
+    let order;
+    save(current => {
+      ({ order } = current);
+      removed = current.added.filter(item => keyOf(item.ref) === keyOf(ref));
+      current.added = current.added.filter(item => !removed.includes(item));
+    });
+    return () => save(current => {
+      current.added.push(...removed);
+      current.order = order;
+    });
   }
 
   sync();

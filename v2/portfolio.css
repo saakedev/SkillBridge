@@ -65,6 +65,7 @@
 #share-terms { margin-block-start: .5rem; color: var(--muted); }
 #share-status:not(:empty), #share-feedback:not(:empty) { margin-block-start: .6rem; }
 #share-status { color: var(--ink); }
+#share-status[data-tone="warn"] { color: var(--danger); font-weight: 600; }
 #share-feedback { color: var(--ink); font-weight: 600; }
 .pf-share-room { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .8rem; margin-block-start: .6rem; }
 .pf-share-room .meter { flex: 1 1 8rem; inline-size: auto; block-size: .4rem; }

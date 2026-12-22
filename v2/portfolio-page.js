@@ -96,7 +96,7 @@ window.SkillBridgePortfolioPage = (() => {
     return [...named, ...(other ? [['Other', other]] : [])].map(([name, size]) => [name, size / total]);
   }
 
-  function load(refs, { signal, onDetails }) {
+  function load(refs, { signal = new AbortController().signal, onDetails }) {
     let limited = false;
 
     async function request(path) {

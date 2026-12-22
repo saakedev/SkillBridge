@@ -268,6 +268,24 @@ scenario('a page holds twelve projects and says when it is full', async (page, h
   await until(page, () => !document.querySelector('[aria-label="Include project-12"]').disabled);
 });
 
+scenario('a page that is too long for one link says so and keeps everything typed', async (page, host) => {
+  await page.goto(host.url);
+  await page.evaluate(key => {
+    const refs = Array.from({ length: 12 }, (_, index) => 'fixture-organisation/a-long-repository-name-' + index);
+    localStorage.setItem(key, JSON.stringify({ version: 1, name: 'Zoë', headline: 'Developer '.repeat(12), about: 'About. '.repeat(50), added: refs.map(ref => ({ ref, on: true })),
+      notes: Object.fromEntries(refs.map(ref => [ref, 'A note that uses all the room it has. '.repeat(4)])) }));
+  }, storageKey);
+  await page.goto(host.url + '#/portfolio');
+  await page.reload();
+  await page.locator('#share-status', { hasText: 'too long for one link' }).waitFor();
+  assert.equal(await page.locator('#share-create').isDisabled(), true);
+  assert.match(await page.locator('#share-terms').textContent(), /Everything you typed/);
+  assert.equal(await preview(page).locator('.folio-project').count(), 12);
+  for (const index of [0, 1, 2, 3]) await page.locator('#portfolio-note-' + index).fill('Short.');
+  await page.locator('#share-create:enabled').waitFor();
+  assert.match(await page.locator('#share-room-text').textContent(), /characters left in the link. Some chat apps cut long links/);
+});
+
 scenario('two open tabs stay in step without disturbing what is being typed', async (page, host) => {
   await github(page).ready;
   await begin(page, host);

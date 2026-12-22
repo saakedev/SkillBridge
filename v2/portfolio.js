@@ -17,6 +17,8 @@
   const toast = (...args) => window.SkillBridgeShell.toast(...args);
   const announce = text => window.SkillBridgeShell.announce(text);
   const label = item => item.source === 'github' ? item.name : item.ref;
+  // Status lines are read out when they change, so leave them alone when they don't.
+  const say = (id, text) => { if (byId(id).textContent !== text) byId(id).textContent = text; };
   const fetchedDay = () => formatDay(store.snapshot().fetchedAt.slice(0, 10));
 
   // ---- Chosen projects ------------------------------------------------------------
@@ -136,7 +138,7 @@
         ? 'Cached GitHub evidence for @' + profile.username + ', retrieved ' + fetchedDay() + '. The latest refresh failed.'
         : 'Public repositories of @' + profile.username + ', fetched ' + fetchedDay() + '.';
     }
-    byId('repos-status').textContent = accountStatus(result, entry, pending);
+    say('repos-status', accountStatus(result, entry, pending));
   }
 
   function matching(items) {
@@ -163,13 +165,9 @@
   }
 
   function forget(item) {
-    const position = model.chosen().findIndex(other => other.ref === item.ref);
-    model.remove(item.ref);
+    const restore = model.remove(item.ref);
     byId('repos-ref').focus();
-    toast(item.ref + ' deleted.', { action: 'Undo', onAction: async () => {
-      await model.add(item.ref);
-      await model.setChosen(item.ref, item.chosen, position < 0 ? undefined : position);
-    } });
+    toast(item.ref + ' deleted.', { action: 'Undo', onAction: restore });
   }
 
   function renderLibrary(items, chosen) {
@@ -263,6 +261,7 @@
     model.set('name', basics.name);
     model.set('headline', basics.headline);
     if (!model.state.links.some(Boolean)) model.set('links', basics.links);
+    renderNext();
     byId('portfolio-name').focus();
   });
 
@@ -297,11 +296,16 @@
 
   // ---- Preview -----------------------------------------------------------------------
 
+  // Details read for this preview, kept in memory until the saved evidence is renewed.
   const live = new Map();
+  let liveSince;
   let preview;
-  let loading;
+  let loading = false;
 
   function detailsOf(items) {
+    const since = store.snapshot()?.fetchedAt;
+    if (since !== liveSince) live.clear();
+    liveSince = since;
     const byRef = new Map(items.map(item => [item.ref, item]));
     return ref => {
       const item = byRef.get(ref);
@@ -322,31 +326,30 @@
     preview = create({ data: shown, level: 3, details: detailsOf(chosen), ghost });
     byId('portfolio-preview').replaceChildren(preview.root);
     byId('portfolio-preview-load').hidden = ghost;
-    byId('portfolio-preview-load').disabled = Boolean(loading);
+    byId('portfolio-preview-load').disabled = loading;
     if (loading) return;
     const lost = chosen.filter(item => live.get(item.ref)?.state === 'missing');
-    byId('portfolio-preview-note').textContent = ghost ? 'This is where your page takes shape.'
+    say('portfolio-preview-note', ghost ? 'This is where your page takes shape.'
       : lost.length ? 'Not found on GitHub as a public repository: ' + lost.map(item => item.ref).join(', ') + '. Check the address.'
         : chosen.every(item => live.has(item.ref)) ? 'This is what visitors see now.'
-          : store.snapshot() ? 'Details are from ' + fetchedDay() + '. Visitors get fresh ones from GitHub.' : 'Visitors get the details from GitHub.';
+          : store.snapshot() ? 'Details are from ' + fetchedDay() + '. Visitors get fresh ones from GitHub.' : 'Visitors get the details from GitHub.');
   }
 
   byId('portfolio-preview-load').addEventListener('click', async () => {
     const refs = model.chosen().map(item => item.ref);
-    loading = new AbortController();
-    const { signal } = loading;
+    loading = true;
     byId('portfolio-preview-load').disabled = true;
-    byId('portfolio-preview-note').textContent = 'Reading ' + refs.length + (refs.length === 1 ? ' repository' : ' repositories') + ' from GitHub…';
+    say('portfolio-preview-note', 'Reading ' + refs.length + (refs.length === 1 ? ' repository' : ' repositories') + ' from GitHub…');
     let limited = false;
-    await load(refs, { signal, onDetails(ref, details) {
+    await load(refs, { onDetails(ref, details) {
       limited ||= details.state === 'limited' || details.problem === 'limited';
       // A failed read must not replace details that are already here.
       if (details.state === 'ok' || details.state === 'missing') live.set(ref, details);
       preview.show(ref, live.get(ref) ?? details);
     } });
-    loading = undefined;
+    loading = false;
     render();
-    if (limited) byId('portfolio-preview-note').textContent = 'GitHub is limiting requests from this network. Try again in an hour.';
+    if (limited) say('portfolio-preview-note', 'GitHub is limiting requests from this network. Try again in an hour.');
   });
 
   // ---- Sharing ----------------------------------------------------------------------
@@ -366,16 +369,15 @@
     const result = store.snapshot();
     const cached = result?.status === 'cached' && chosen.some(item => item.source === 'github');
     const key = [hash ?? error, cached && result.fetchedAt].join('|');
-    const hasText = version === 'v2';
-    byId('share-terms').textContent = hasText
+    byId('share-terms').textContent = version !== 'v1'
       ? 'Everything you typed is inside the link. Anyone who has the link can read it, so leave out anything private.'
       : 'The link holds only the addresses of the projects you chose. Anyone who has it can open the page.';
     byId('portfolio-share').hidden = !chosen.length;
-    byId('share-status').textContent = [error,
-      cached && 'Cached public evidence retrieved ' + fetchedDay() + '.'].filter(Boolean).join(' ');
+    say('share-status', [error, cached && 'Cached public evidence retrieved ' + fetchedDay() + '.'].filter(Boolean).join(' '));
+    byId('share-status').dataset.tone = error ? 'warn' : '';
     byId('share-create').disabled = !hash;
-    byId('share-room').hidden = !hasText;
-    if (hasText) {
+    byId('share-room').hidden = version !== 'v2';
+    if (version === 'v2') {
       byId('share-meter').max = limits.hash;
       byId('share-meter').value = hash.length;
       byId('share-room-text').textContent = formatCount.format(limits.hash - hash.length) + ' characters left in the link.' +
@@ -493,10 +495,7 @@
     await evidence.refresh();
     if (byId('repos-account').hidden) byId('repos-title').focus({ preventScroll: true });
   });
-  byId('repos-refresh').addEventListener('click', () => {
-    live.clear();
-    evidence.refresh();
-  });
+  byId('repos-refresh').addEventListener('click', evidence.refresh);
   byId('repos-change').addEventListener('click', () => {
     changingAccount = !changingAccount;
     renderAccount();
@@ -547,7 +546,6 @@
 
   store.subscribe(change => {
     if (change.userChanged) {
-      live.clear();
       changingAccount = false;
       fillAccount();
     }
