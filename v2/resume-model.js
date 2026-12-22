@@ -14,6 +14,7 @@
 //   fromJSONResume(objectOrText) -> { ok, model?, error? }
 //   checks(model) -> [{ id, level, section, itemId, message, bullet? }]
 //   keywordCoverage(model, posting) -> { found: [], missing: [] }
+//   merge(base, mine, theirs) -> theirs with the changes made in mine since base
 (() => {
   const storageKey = 'skillbridge-resume-v1';
   const maxStoredChars = 400000;
@@ -170,6 +171,40 @@
     return !filled(basics) && !summary && Object.keys(shapes).every(section => !rest[section].some(filled));
   }
 
+  // ---- Two copies ----------------------------------------------------------
+
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+  function mergeValue(base, mine, theirs) {
+    if (same(mine, base)) return theirs;
+    if (same(theirs, base) || !isObject(mine) || !isObject(theirs)) return mine;
+    return Object.fromEntries(Object.keys(theirs).map(key => [key, mergeValue(base?.[key], mine[key], theirs[key])]));
+  }
+
+  // Entries are matched by id, so an edit here survives a reorder there. One
+  // removed there stays only if it was changed here.
+  function mergeEntries(base, mine, theirs) {
+    const find = (list, id) => list.find(item => item.id === id);
+    const ids = list => list.map(item => item.id);
+    const leading = same(ids(mine), ids(base)) ? theirs : mine;
+    const order = [...new Set([...ids(leading), ...ids(theirs), ...ids(mine)])];
+    return order.flatMap(id => {
+      const [was, here, there] = [base, mine, theirs].map(list => find(list, id));
+      if (here && there) return [mergeValue(was, here, there)];
+      const only = here ?? there;
+      return !was || !same(only, was) ? [only] : [];
+    });
+  }
+
+  // For two open tabs: what the other tab saved, plus what was typed in this one.
+  function merge(base, mine, theirs) {
+    const [was, here, there] = [base, mine, theirs].map(normalise);
+    const merged = { version: 1 };
+    for (const key of ['basics', 'summary', 'options']) merged[key] = mergeValue(was[key], here[key], there[key]);
+    for (const section of Object.keys(shapes)) merged[section] = mergeEntries(was[section], here[section], there[section]);
+    return normalise(merged);
+  }
+
   // ---- Storage ------------------------------------------------------------
 
   function load() {
@@ -302,7 +337,7 @@
       ? '[' + escapeMarkdown(text) + '](' + url.replace(/\(/g, '%28').replace(/\)/g, '%29') + ')' : escapeMarkdown(text);
     const list = items => items.map(item => '- ' + escapeMarkdown(item)).join('\n');
     const out = [name && '# ' + escapeMarkdown(name), headline && '**' + escapeMarkdown(headline) + '**',
-      contact.map(item => link(item.text, item.url)).join(' · ')];
+      contact.map(item => link(item.text, item.url)).join(' | ')];
     for (const { heading, paragraphs: text, entries, groups, bullets } of sections) {
       out.push('## ' + escapeMarkdown(heading));
       if (text) out.push(...text.map(escapeMarkdown));
@@ -313,7 +348,7 @@
       }
       for (const entry of entries ?? []) {
         out.push('### ' + link(entry.title, entry.url),
-          [entry.detail, entry.dates].filter(Boolean).map(escapeMarkdown).join(' · '), list(entry.bullets));
+          [entry.detail, entry.dates].filter(Boolean).map(escapeMarkdown).join(' | '), list(entry.bullets));
       }
     }
     const text = out.filter(Boolean).join('\n\n');
@@ -525,9 +560,9 @@
 
   const docxType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
   const looks = {
-    clear: { font: 'Calibri', size: 21, name: 44, heading: 25, accent: '1F4E79', margin: 1080, before: 240 },
-    compact: { font: 'Calibri', size: 19, name: 34, heading: 22, accent: '333333', margin: 794, before: 160 },
-    classic: { font: 'Georgia', size: 19, name: 38, heading: 22, accent: '000000', margin: 1134, before: 220, centred: true },
+    clear: { font: 'Calibri', size: 21, name: 44, heading: 25, accent: '0A5A48', margin: 1080, before: 240 },
+    compact: { font: 'Calibri', size: 19, name: 34, heading: 22, accent: '16211E', margin: 794, before: 160 },
+    classic: { font: 'Georgia', size: 19, name: 38, heading: 22, accent: '16211E', margin: 1134, before: 220, centred: true },
   };
   const pageSizes = { a4: [11906, 16838], letter: [12240, 15840] };
   const wordNs = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -1304,6 +1339,7 @@
     storageKey, sectionKeys, templates, papers, limits, docxType,
     blank, normalise, isEmpty, load, save, clear, newItem, layout, filename,
     toText, toMarkdown, toJSONResume, fromJSONResume, toDocx, fromPlainText,
-    checks, estimatePages, keywordCoverage,
+    checks, estimatePages, keywordCoverage, merge,
+    webUrl, linkUrl, splitList, chunks, maxImportChars, toSortHeading: toSort,
   };
 })();

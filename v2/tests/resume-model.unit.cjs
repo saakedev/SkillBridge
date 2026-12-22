@@ -458,3 +458,46 @@ test('file names come from the name and stay plain', () => {
   assert.equal(resume.filename({ basics: { name: '../../José "X"' } }, 'txt'), 'jose-x-resume.txt');
   assert.equal(resume.filename({ basics: { name: '李雷' } }, 'json'), 'resume.json');
 });
+
+test('two copies merge field by field, and entries by id', () => {
+  const base = plain(resume.normalise(example));
+  const edit = change => { const copy = plain(base); change(copy); return copy; };
+  assert.deepEqual(plain(resume.merge(base, base, base)), base);
+
+  const mine = edit(copy => {
+    copy.basics.headline = 'Mine';
+    copy.experience[0].bullets.push('Mine');
+    copy.projects.push({ id: 'project-9', name: 'Added here' });
+  });
+  const theirs = edit(copy => {
+    copy.basics.phone = '123';
+    copy.basics.headline = 'Theirs';
+    copy.experience[0].company = 'Theirs';
+    copy.experience.reverse();
+    copy.options.template = 'classic';
+    copy.skills.pop();
+  });
+  const merged = plain(resume.merge(base, mine, theirs));
+  // The same field changed twice: the copy in front of the person wins.
+  assert.equal(merged.basics.headline, 'Mine');
+  assert.equal(merged.basics.phone, '123');
+  assert.deepEqual(merged.experience.map(({ id }) => id), base.experience.map(({ id }) => id).reverse());
+  const role = merged.experience.find(({ id }) => id === base.experience[0].id);
+  assert.equal(role.company, 'Theirs');
+  assert.equal(role.bullets.at(-1), 'Mine');
+  assert.equal(merged.projects.at(-1).name, 'Added here');
+  assert.equal(merged.skills.length, base.skills.length - 1);
+  assert.equal(merged.options.template, 'classic');
+
+  // Removed there: gone if untouched here, kept if it was being changed here.
+  const removed = edit(copy => { copy.experience = []; });
+  assert.deepEqual(plain(resume.merge(base, base, removed)).experience, []);
+  assert.deepEqual(plain(resume.merge(base, mine, removed)).experience.map(({ id }) => id), [base.experience[0].id]);
+  // The same call is how undo works: back to the old copy, plus later edits.
+  const typed = plain(removed);
+  typed.summary = 'Typed after removing';
+  const undone = plain(resume.merge(removed, typed, base));
+  assert.deepEqual(undone.experience, base.experience);
+  assert.equal(undone.summary, 'Typed after removing');
+  assert.doesNotThrow(() => resume.merge(null, 'x', { experience: 7 }));
+});

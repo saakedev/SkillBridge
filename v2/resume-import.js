@@ -1,7 +1,9 @@
 'use strict';
 
 // Reads a résumé from a PDF or Word (.docx) file in the browser and puts its
-// text into the interview "Résumé excerpts" field. Nothing is uploaded: DOCX is
+// text into the interview "Résumé excerpts" field. The résumé builder calls
+// extract(file, { headings: true }), which keeps what the builder sorts by:
+// section headings, columns and Word's heading levels. Nothing is uploaded: DOCX is
 // unzipped with the browser's DecompressionStream and PDF text comes from the
 // vendored pdf.js (v2/vendor/pdfjs, Apache-2.0), loaded only when needed.
 (() => {
@@ -96,9 +98,17 @@
     return null;
   }
 
+  const propertiesOf = paragraph => [...paragraph.childNodes].find(node => node.namespaceURI === wordNs && node.localName === 'pPr');
+
+  // Word's own heading level, from the built-in style ids "Heading1" and so on.
+  function headingLevel(paragraph) {
+    const style = [...propertiesOf(paragraph)?.childNodes ?? []].find(node => node.namespaceURI === wordNs && node.localName === 'pStyle');
+    return Number(/^heading\s?([1-6])$/i.exec(style?.getAttributeNS(wordNs, 'val') ?? '')?.[1] ?? 0);
+  }
+
   // Numbered or bulleted paragraphs carry numPr directly or use a List style.
   function isListParagraph(paragraph) {
-    const properties = [...paragraph.childNodes].find(node => node.namespaceURI === wordNs && node.localName === 'pPr');
+    const properties = propertiesOf(paragraph);
     if (!properties) return false;
     for (const child of properties.childNodes) {
       if (child.namespaceURI !== wordNs) continue;
@@ -115,7 +125,7 @@
     for (const node of doc.getElementsByTagNameNS(wordNs, '*')) {
       const { localName } = node;
       if (localName === 'p' && !paragraphs.has(node)) {
-        paragraphs.set(node, { parts: [], list: isListParagraph(node) });
+        paragraphs.set(node, { parts: [], list: isListParagraph(node), level: headingLevel(node) });
         continue;
       }
       if (localName !== 't' && localName !== 'tab' && localName !== 'br' && localName !== 'cr') continue;
@@ -123,15 +133,25 @@
       if (insideFallback(node)) continue;
       const paragraph = paragraphs.get(closestParagraph(node));
       if (!paragraph) continue;
-      paragraph.parts.push(localName === 't' ? node.textContent : localName === 'tab' ? ' ' : '\n');
+      paragraph.parts.push(localName === 't' ? node.textContent : localName === 'tab' ? '\t' : '\n');
     }
-    return [...paragraphs.values()].map(({ parts, list }) => ({ text: parts.join(''), list }));
+    return [...paragraphs.values()].map(({ parts, list, level }) => ({ text: parts.join(''), list, level }));
   }
 
-  async function readDocx(buffer) {
+  // Heading levels become Markdown marks: sections are "##", entries "###". The
+  // name at the top is often a heading too, so the first line never gets one.
+  function outline(paragraphs) {
+    const top = Math.min(...paragraphs.slice(1).map(({ level }) => level || 9));
+    return paragraphs.map(({ text, list, level }, index) =>
+      (index && level && text.trim() ? (level === top ? '## ' : '### ') : list ? '- ' : '') + text).join('\n');
+  }
+
+  async function readDocx(buffer, { headings = false } = {}) {
     const bytes = new Uint8Array(buffer);
     const xml = new TextDecoder().decode(await inflate(zipEntry(bytes, 'word/document.xml')));
-    return formatBlocks(docxParagraphs(xml).map(({ text, list }) =>
+    const paragraphs = docxParagraphs(xml);
+    if (headings) return formatBlocks([outline(paragraphs.slice(paragraphs.findIndex(({ text }) => text.trim())))], { headings });
+    return formatBlocks(paragraphs.map(({ text, list }) =>
       text.split('\n').map((line, index) => (list && index === 0 ? '- ' : '') + line).join('\n')));
   }
 
@@ -151,7 +171,7 @@
 
   // Turns positioned text runs into lines, with a blank line wherever the
   // vertical gap is clearly larger than the normal line spacing.
-  function pdfPageBlocks(items) {
+  function pdfPageBlocks(items, { headings = false } = {}) {
     const lines = [];
     let current;
     let breakNext = true;
@@ -163,6 +183,9 @@
         if (breakNext || !current || Math.abs(current.y - y) > height * 0.5) {
           current = { text: '', y, height, end: x };
           lines.push(current);
+        } else if (headings && x - current.end > height * 2) {
+          // A wide gap is a column, such as the dates at the end of a line.
+          current.text += '\t';
         } else if (current.text && !/\s$/u.test(current.text) && x - current.end > height * 0.15) {
           current.text += ' ';
         }
@@ -178,7 +201,7 @@
     const blocks = [];
     let previous;
     for (const line of lines) {
-      const text = line.text.replace(/\s+/gu, ' ').trim();
+      const text = headings ? line.text.replace(/ *\t\s*/gu, '\t').replace(/ +/g, ' ').trim() : line.text.replace(/\s+/gu, ' ').trim();
       if (!text) continue;
       if (previous && previous.y - line.y > Math.max(previous.height, line.height) * 1.75) blocks.push('');
       blocks.push(text);
@@ -187,7 +210,7 @@
     return blocks;
   }
 
-  async function readPdf(buffer, pdfjs) {
+  async function readPdf(buffer, pdfjs, options) {
     pdfjs ??= await loadPdfJs();
     let task;
     let pdf;
@@ -209,10 +232,10 @@
       const pages = [];
       for (let number = 1; number <= Math.min(pdf.numPages, maxPdfPages); number++) {
         const page = await pdf.getPage(number);
-        pages.push(pdfPageBlocks((await page.getTextContent()).items).join('\n'));
+        pages.push(pdfPageBlocks((await page.getTextContent()).items, options).join('\n'));
         page.cleanup();
       }
-      return formatBlocks([pages.join('\n\n')]);
+      return formatBlocks([pages.join('\n\n')], options);
     } finally {
       await task.destroy();
     }
@@ -221,15 +244,18 @@
   // ---- Shared -------------------------------------------------------------
 
   // Normalises extracted lines into the textarea's passage format: bullets
-  // start passages, blank lines separate them and section headings are dropped.
-  function formatBlocks(blocks) {
+  // start passages, blank lines separate them and section headings are dropped,
+  // or kept with a blank line before them. Kept text is not cut either: the
+  // builder says so when there is too much of it.
+  function formatBlocks(blocks, { headings = false } = {}) {
     const out = [];
     for (const block of blocks) {
       for (const raw of block.split('\n')) {
-        const line = raw.replace(/[ \t ]+/g, ' ').replace(/^\s*[•▪◦‣●○■□➢►–]\s*/u, '- ').trim();
+        const line = raw.replace(headings ? /[ \u00a0]+/g : /[ \t\u00a0]+/g, ' ').replace(/^\s*[•▪◦‣●○■□➢►–]\s*/u, '- ').trim();
         const heading = line.replace(/[:\s]+$/u, '').toLowerCase();
         if (sectionHeadings.has(heading)) {
           if (out.length && out[out.length - 1] !== '') out.push('');
+          if (headings) out.push(line);
           continue;
         }
         if (!line) {
@@ -242,7 +268,7 @@
     }
     while (out.length && out[out.length - 1] === '') out.pop();
     const text = out.join('\n');
-    return text.length > maxChars ? text.slice(0, maxChars) : text;
+    return text.length > maxChars && !headings ? text.slice(0, maxChars) : text;
   }
 
   function kindOf(file) {
@@ -252,12 +278,12 @@
     return '';
   }
 
-  async function extract(file) {
+  async function extract(file, options) {
     const kind = kindOf(file);
     if (!kind) throw new ImportError('Choose a PDF or Word (.docx) file. Older .doc files are not supported.');
     if (file.size > maxFileBytes) throw new ImportError('This file is larger than 8 MB. Paste the text instead.');
     const buffer = await file.arrayBuffer();
-    const text = kind === 'pdf' ? await readPdf(buffer) : await readDocx(buffer);
+    const text = kind === 'pdf' ? await readPdf(buffer, undefined, options) : await readDocx(buffer, options);
     if (!text.trim()) {
       throw new ImportError(kind === 'pdf'
         ? 'No selectable text was found. Scanned PDFs need to be pasted as text.'
@@ -266,7 +292,7 @@
     return text;
   }
 
-  window.SkillBridgeResumeImport = { extract, readDocx, readPdf, formatBlocks, pdfPageBlocks };
+  window.SkillBridgeResumeImport = { ImportError, extract, readDocx, readPdf, formatBlocks, pdfPageBlocks };
 
   const input = document.getElementById('resume-file');
   const field = document.getElementById('resume');
