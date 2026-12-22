@@ -36,7 +36,7 @@ async function serve() {
       const content = await readFile(file);
       response.writeHead(200, {
         'Content-Type': contentType + '; charset=utf-8',
-        'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; connect-src https://api.github.com; base-uri 'none'; object-src 'none'",
+        'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; connect-src https://api.github.com; media-src blob:; base-uri 'none'; object-src 'none'",
       }).end(content);
     } catch {
       response.writeHead(404).end();
@@ -478,7 +478,10 @@ function registerTests() {
     const lead = 'Led incident response for a service outage.';
     await paste(requirements(page), 'Requirements\n• Conduct stakeholder interviews\n• Incident response\n  during service outages');
     await paste(resume(page), lead + '\n\nPracticed incident response in a tabletop exercise.');
-    await quote(page, lead).waitFor({ state: 'visible' });
+    // The setup step answers with counts; the matches are on the workbench.
+    assert.equal(await page.locator('#posting-count').innerText(), '2 requirements found');
+    assert.equal(await page.locator('#resume-count').innerText(), '2 passages to choose from');
+    assert.match(await page.locator('#resume-match').innerText(), /1 of 2 requirements share words/);
     assert.match(await active(page).innerText(), /Incident response\s+during service outages/);
     assert.equal(await page.locator('#queue-list button').count(), 2);
     await page.getByRole('button', { name: 'Review evidence' }).click();
@@ -556,7 +559,7 @@ function registerTests() {
     await requirements(page).fill('Qualifications:\n• Data validation\n• sql reporting\n• Stakeholder interviews');
     await resume(page).fill(before.split('\n\n').reverse().join('\n\n'));
     assert.equal(await notes(page).inputValue(), 'I validated each total.');
-    assert.equal(await page.locator('#active-status').innerText(), 'Ready');
+    assert.equal(await page.locator('#active-status').innerText(), 'Drafted');
     await resume(page).fill((await resume(page).inputValue()).replace('weekly order reviews', 'daily order reviews'));
     assert.equal(await page.locator('#active-status').innerText(), 'Review evidence');
     await resume(page).fill(before);

@@ -354,7 +354,7 @@ scenario('the preview reads GitHub only when asked and names what it cannot find
 scenario('name, headline and links can be copied from the résumé', async (page, host) => {
   await page.goto(host.url + '#/portfolio');
   await page.evaluate(() => {
-    window.SkillBridgeResume = { load: () => ({ ok: true, found: true, model: { basics: { name: 'Zoë Example', headline: 'Developer', email: 'zoe@example.org',
+    window.SkillBridgeResume = { ...window.SkillBridgeResume, load: () => ({ ok: true, found: true, model: { basics: { name: 'Zoë Example', headline: 'Developer', email: 'zoe@example.org',
       phone: '555', links: [{ url: 'https://zoe.example.dev' }, { url: 'http://plain.example.org' }] } } }) };
     window.dispatchEvent(new Event('skillbridge:resume-change'));
   });
