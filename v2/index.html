@@ -22,6 +22,7 @@
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./bridge.css">
   <link rel="stylesheet" href="./plan.css">
+  <link rel="stylesheet" href="./jobs.css">
   <link rel="stylesheet" href="./portfolio.css">
   <link rel="stylesheet" href="./portfolio-share.css">
   <link rel="stylesheet" href="./interview.css">
@@ -32,6 +33,9 @@
   <script src="./bridge.js" defer></script>
   <script src="./exports.js" defer></script>
   <script src="./plan.js" defer></script>
+  <script src="./posting-match.js" defer></script>
+  <script src="./jobs-store.js" defer></script>
+  <script src="./jobs.js" defer></script>
   <script src="./portfolio.js" defer></script>
   <script src="./interview.js" defer></script>
   <script src="./resume-import.js" defer></script>
@@ -40,6 +44,7 @@
   <a class="skip-link" href="#main">Skip to workspace</a>
   <svg hidden>
     <symbol id="i-plan" viewBox="0 0 24 24"><path d="M3 8h18M3 8v10m18-10v10M12 8v10M3 18c0-4 1.8-6 4.5-6s4.5 2 4.5 6c0-4 1.8-6 4.5-6s4.5 2 4.5 6"/></symbol>
+    <symbol id="i-jobs" viewBox="0 0 24 24"><rect x="3.5" y="8" width="17" height="11.5" rx="2"/><path d="M9 8V4.5h6V8M3.5 13h17M12 11.8v2.4"/></symbol>
     <symbol id="i-portfolio" viewBox="0 0 24 24"><rect x="3.5" y="4" width="7" height="7" rx="1.5"/><rect x="13.5" y="4" width="7" height="7" rx="1.5"/><rect x="3.5" y="14" width="7" height="6" rx="1.5"/><rect x="13.5" y="14" width="7" height="6" rx="1.5"/></symbol>
     <symbol id="i-interview" viewBox="0 0 24 24"><path d="M4 5.5h16v11h-8.5L7 20v-3.5H4z"/><path d="M8 9.5h8M8 12.5h5"/></symbol>
     <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-5.5-5.5L19 12l-5.5 5.5"/></symbol>
@@ -73,6 +78,7 @@
     </a>
     <nav class="nav" aria-label="Workspace">
       <a href="#/plan" data-view="plan"><svg class="icon" aria-hidden="true"><use href="#i-plan"/></svg>Career plan</a>
+      <a href="#/jobs" data-view="jobs"><svg class="icon" aria-hidden="true"><use href="#i-jobs"/></svg>Jobs</a>
       <a href="#/portfolio" data-view="portfolio"><svg class="icon" aria-hidden="true"><use href="#i-portfolio"/></svg>Portfolio &amp; résumé</a>
       <a href="#/interview" data-view="interview"><svg class="icon" aria-hidden="true"><use href="#i-interview"/></svg>Interview prep</a>
     </nav>
@@ -84,8 +90,10 @@
 
   <div class="page">
   <header class="page-head">
+    <a class="jobs-back" id="jobs-back" href="#/jobs" hidden>All jobs</a>
     <h1 id="workspace-heading" tabindex="-1">Career plan</h1>
     <p id="workspace-description"></p>
+    <a class="button primary jobs-add" id="jobs-add" href="#/jobs/add" hidden><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Add a job</a>
   </header>
   <main id="main" class="content" tabindex="-1">
     <div id="career" hidden>
@@ -178,6 +186,77 @@
         </div>
       </div>
     </div>
+
+    <section id="jobs" class="jobs" hidden aria-label="Jobs">
+      <p class="notice" id="jobs-message" data-tone="warn" role="status" hidden></p>
+
+      <div id="jobs-list" hidden>
+        <section class="needs" id="needs" aria-labelledby="needs-title" hidden>
+          <h2 id="needs-title">Needs you</h2>
+          <ol id="needs-list"></ol>
+          <button type="button" class="button" id="needs-more" hidden></button>
+        </section>
+        <p class="needs-none" id="needs-none" hidden></p>
+        <section class="panel jobs-board" aria-labelledby="jobs-title">
+          <div class="jobs-head">
+            <h2 id="jobs-title" tabindex="-1">Your jobs</h2>
+            <div class="stages" id="jobs-stages" role="group" aria-label="Show jobs by stage"></div>
+          </div>
+          <div class="jobs-tools" id="jobs-tools" hidden>
+            <div class="jobs-search">
+              <label class="visually-hidden" for="jobs-query">Search jobs</label>
+              <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+              <input type="search" id="jobs-query" placeholder="Search title, company or notes" autocomplete="off" spellcheck="false" maxlength="100">
+            </div>
+            <label class="jobs-sort" for="jobs-sort"><span>Sort by</span>
+              <select id="jobs-sort"></select>
+            </label>
+          </div>
+          <p class="visually-hidden" id="jobs-count" role="status"></p>
+          <ul class="job-rows" id="job-rows"></ul>
+          <div id="jobs-waiting" hidden>
+            <h3>No next step yet</h3>
+            <ul class="job-rows" id="job-rows-waiting"></ul>
+          </div>
+          <p class="jobs-nothing" id="jobs-nothing" hidden></p>
+        </section>
+      </div>
+
+      <form class="panel job-add" id="job-add" aria-labelledby="job-add-title" novalidate hidden>
+        <div class="job-add-intro" id="job-add-intro">
+          <h2 id="job-add-title">Start with a job you found</h2>
+          <p>Paste its posting. SkillBridge picks out the details, shows which skills you already cover and reminds you what to do next.</p>
+        </div>
+        <div class="job-paste">
+          <label for="job-posting">Posting text <span class="help">(optional)</span></label>
+          <p class="help" id="job-posting-help">Copy the whole text from the job page. It stays in this browser.</p>
+          <textarea id="job-posting" rows="14" aria-describedby="job-posting-help job-posting-note" autocomplete="off" spellcheck="false" dir="auto" placeholder="Paste the posting here"></textarea>
+          <p class="help" id="job-posting-note" role="status"></p>
+          <button type="button" class="text-button" id="job-sample">Try it with a sample posting</button>
+        </div>
+        <div class="job-read">
+          <div class="job-fields" id="job-fields"></div>
+          <div id="job-skills"></div>
+          <p class="notice" id="job-duplicate" hidden></p>
+          <p class="evidence-note" id="job-add-error" role="alert"></p>
+          <div class="actions">
+            <button type="submit" class="button primary">Save job</button>
+            <a class="button quiet" id="job-add-cancel" href="#/jobs">Cancel</a>
+          </div>
+        </div>
+      </form>
+
+      <div class="job-page" id="job-page" hidden></div>
+
+      <div class="jobs-files" id="jobs-files" hidden>
+        <p class="help" id="jobs-files-note"></p>
+        <div class="actions">
+          <button type="button" class="button" id="jobs-import">Import CSV</button>
+          <button type="button" class="button" id="jobs-export"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Export CSV</button>
+          <input type="file" id="jobs-file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values" aria-label="Spreadsheet file to import" hidden>
+        </div>
+      </div>
+    </section>
 
     <section id="showcase" hidden aria-label="Portfolio and résumé">
       <div class="empty-state" id="showcase-empty">
@@ -372,6 +451,14 @@
       <button type="button" class="button" id="cancel-discard" autofocus>Keep draft</button>
       <button type="button" class="button primary" id="confirm-discard">Discard draft</button>
     </div>
+  </dialog>
+  <dialog class="import-dialog" id="jobs-import-dialog" aria-labelledby="jobs-import-title">
+    <h2 id="jobs-import-title">Import jobs</h2>
+    <div id="jobs-import-body"></div>
+    <form class="dialog-actions" method="dialog">
+      <button class="button" value="cancel">Cancel</button>
+      <button class="button primary" value="import" id="jobs-import-confirm">Import</button>
+    </form>
   </dialog>
   <dialog id="clear-career-dialog" aria-labelledby="clear-career-title">
     <h2 id="clear-career-title">Clear saved career data?</h2>
