@@ -2,7 +2,7 @@
 // what ends up in the link. The visitor page has its own suite.
 const assert = require('node:assert/strict');
 const { readFile } = require('node:fs/promises');
-const { suite, until } = require('./lib/harness.js');
+const { suite, until, settles } = require('./lib/harness.js');
 
 const { scenario } = suite();
 const cors = { 'access-control-allow-origin': '*' };
@@ -77,7 +77,7 @@ scenario('someone without a plan can fetch their repositories right here', async
   assert.match(api.requests[0], /\/users\/fixture-maker\/repos\?/);
   assert.equal(await field.isVisible(), false);
   assert.equal(await page.locator('#repos-title').evaluate(node => node === document.activeElement), true);
-  assert.deepEqual(await chosen(page), ['notes-app', 'app-shell', 'design-tokens'], 'the projects that fit the role are suggested');
+  await settles(() => chosen(page), ['notes-app', 'app-shell', 'design-tokens'], 'the projects that fit the role are suggested');
   await page.getByRole('link', { name: 'Career plan', exact: true }).click();
   assert.equal(await page.locator('#github-user').inputValue(), account);
   assert.equal(await page.locator('#target-role').inputValue(), 'frontend');
@@ -137,12 +137,12 @@ scenario('repositories added by hand work without a plan or an account', async (
 
   await page.reload();
   await page.getByRole('button', { name: 'Delete Other-Org/Site' }).click();
-  assert.deepEqual(await chosen(page), ['fixture-org/toolkit', 'third-org/deep']);
+  await settles(() => chosen(page), ['fixture-org/toolkit', 'third-org/deep']);
   await page.getByRole('button', { name: 'Undo' }).click();
   await until(page, () => document.querySelectorAll('#portfolio-projects > li').length === 3);
-  assert.deepEqual(await chosen(page), ['fixture-org/toolkit', 'Other-Org/Site', 'third-org/deep']);
+  await settles(() => chosen(page), ['fixture-org/toolkit', 'Other-Org/Site', 'third-org/deep']);
   await include(page, 'third-org/deep').uncheck();
-  assert.deepEqual(await chosen(page), ['fixture-org/toolkit', 'Other-Org/Site']);
+  await settles(() => chosen(page), ['fixture-org/toolkit', 'Other-Org/Site']);
   assert.equal(await include(page, 'third-org/deep').isChecked(), false, 'it stays in the list for later');
 });
 
@@ -162,22 +162,22 @@ scenario('the repository list can be searched, filtered and sorted', async (page
   await page.locator('#showcase').getByLabel('Sort by').selectOption('Name');
   assert.deepEqual((await listed(page)).slice(0, 3), ['alpha-cli', 'app-shell', 'design-tokens']);
   await page.locator('#showcase').getByLabel('Language').selectOption('Go');
-  assert.deepEqual(await listed(page), ['alpha-cli', 'zebra-api']);
+  await settles(() => listed(page), ['alpha-cli', 'zebra-api']);
   await page.locator('#showcase').getByLabel('Search repositories').fill('OFFLINE');
-  assert.deepEqual(await listed(page), ['alpha-cli']);
+  await settles(() => listed(page), ['alpha-cli']);
   await page.locator('#showcase').getByLabel('Search repositories').fill('nothing like this');
   await page.getByText('No repository matches.').waitFor();
-  assert.deepEqual(await chosen(page), ['notes-app', 'app-shell', 'design-tokens'], 'filters do not change the page');
+  await settles(() => chosen(page), ['notes-app', 'app-shell', 'design-tokens'], 'filters do not change the page');
 });
 
 scenario('projects are arranged with buttons that keep the focus, and the order reaches the link', async (page, host) => {
   await github(page).ready;
   await begin(page, host);
   await page.getByRole('button', { name: 'Move design-tokens up' }).press('Enter');
-  assert.deepEqual(await chosen(page), ['notes-app', 'design-tokens', 'app-shell']);
+  await settles(() => chosen(page), ['notes-app', 'design-tokens', 'app-shell']);
   assert.match(await page.locator('#announcement').textContent(), /design-tokens is now 2 of 3/);
   await page.keyboard.press('Enter');
-  assert.deepEqual(await chosen(page), ['design-tokens', 'notes-app', 'app-shell']);
+  await settles(() => chosen(page), ['design-tokens', 'notes-app', 'app-shell']);
   assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Move design-tokens down',
     'at the top the other arrow takes over');
   assert.equal(await page.getByRole('button', { name: 'Move design-tokens up' }).isDisabled(), true);
@@ -187,15 +187,15 @@ scenario('projects are arranged with buttons that keep the focus, and the order 
 
   await note(page, 'notes-app').fill('Kept through an undo.');
   await page.getByRole('button', { name: 'Take notes-app off the page' }).click();
-  assert.deepEqual(await chosen(page), ['design-tokens', 'app-shell']);
+  await settles(() => chosen(page), ['design-tokens', 'app-shell']);
   await page.getByRole('button', { name: 'Undo' }).click();
   await note(page, 'notes-app').waitFor();
-  assert.deepEqual(await chosen(page), ['design-tokens', 'notes-app', 'app-shell']);
+  await settles(() => chosen(page), ['design-tokens', 'notes-app', 'app-shell']);
   assert.equal(await note(page, 'notes-app').inputValue(), 'Kept through an undo.');
   await include(page, 'zebra-api').check();
   await page.locator('#portfolio-projects').getByRole('link', { name: 'zebra-api' }).waitFor();
   await page.reload();
-  assert.deepEqual(await chosen(page), ['design-tokens', 'notes-app', 'app-shell', 'zebra-api'], 'new projects go last');
+  await settles(() => chosen(page), ['design-tokens', 'notes-app', 'app-shell', 'zebra-api'], 'new projects go last');
 });
 
 scenario('the page is written next to a live preview and packed into one link', async (page, host) => {
@@ -312,7 +312,7 @@ scenario('damaged or hostile saved text is reduced to what the page can hold', a
     added: [{ ref: '../../etc' }, { ref: 'a/b', on: true }, { ref: 'A/B', on: true }, null, 'c/d'], notes: { 'a/b': 'Fine\u202e', '__proto__/x': 'no' }, order: [5, 'a/b'] })), storageKey);
   await page.goto(host.url + '#/portfolio');
   await page.reload();
-  assert.deepEqual(await chosen(page), ['a/b']);
+  await settles(() => chosen(page), ['a/b']);
   assert.equal(await page.locator('#showcase').getByLabel('Display name').inputValue(), '');
   assert.equal((await page.locator('#showcase').getByLabel('One-line headline').inputValue()).length, 120);
   assert.deepEqual((await shares(page)).data.r, [['a/b', 'Fine']]);

@@ -6,7 +6,7 @@ const { readFileSync } = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const vm = require('node:vm');
-const { suite, until } = require('./lib/harness.js');
+const { suite, until, settles } = require('./lib/harness.js');
 
 const { scenario } = suite();
 const key = 'skillbridge-resume-v1';
@@ -65,14 +65,14 @@ scenario('a résumé can be written from scratch with the keyboard alone', async
   assert.equal(await page.locator('#resume-output').isVisible(), false);
   await page.getByRole('button', { name: 'Start from scratch' }).focus();
   await press(page, 'Enter');
-  assert.equal(await focused(page), 'basics.name');
+  await settles(() => focused(page), 'basics.name');
   await page.keyboard.type('Ada Obi');
   await press(page, 'Tab');
   await page.keyboard.type('Backend developer');
   await press(page, 'Tab');
   await page.keyboard.type('ada@example.com');
   await press(page, 'Escape');
-  assert.equal(await focused(page), 'row basics');
+  await settles(() => focused(page), 'row basics');
   assert.match(await row(page, 'basics').innerText(), /Ada Obi\s+Backend developer, ada@example\.com/);
 
   await page.getByRole('button', { name: 'Add role' }).focus();
@@ -111,7 +111,7 @@ scenario('a résumé can be written from scratch with the keyboard alone', async
   // An entry left empty is not kept, and focus goes somewhere useful.
   await page.getByRole('button', { name: 'Add project' }).click();
   await press(page, 'Escape');
-  assert.equal(await focused(page), 'add projects');
+  await settles(() => focused(page), 'add projects');
   await page.reload();
   await row(page, 'basics').waitFor();
   assert.match(await sheets(page).innerText(), /Ada Obi/);
@@ -153,7 +153,7 @@ scenario('entries and sections can be reordered, hidden, removed and brought bac
   assert.equal(await page.locator('#announcement').innerText(), 'Projects moved to position 2 of 6.');
   // The button keeps the focus until it cannot be pressed any more.
   await press(page, 'Enter');
-  assert.equal(await focused(page), 'down projects');
+  await settles(() => focused(page), 'down projects');
   await page.getByRole('button', { name: 'Move Web Developer up' }).click();
   await page.getByRole('button', { name: 'Hide Education' }).click();
   await until(page, name => JSON.parse(localStorage.getItem(name)).options?.hidden[0] === 'education', key);
@@ -171,7 +171,7 @@ scenario('entries and sections can be reordered, hidden, removed and brought bac
   // Leaving a line must not move the buttons under the pointer.
   await editor(page).locator('.resume-lines textarea').first().focus();
   await page.getByRole('button', { name: 'Remove', exact: true }).click();
-  assert.equal(await focused(page), 'row experience:role-1');
+  await settles(() => focused(page), 'row experience:role-1');
   await row(page, 'basics').click();
   await page.locator('#resume-view').getByLabel('Headline').fill('Lead developer');
   await until(page, name => JSON.parse(localStorage.getItem(name)).experience.length === 1, key);
@@ -222,7 +222,10 @@ scenario('pasted text shows what was recognised and what is left to sort', async
   await sorter.getByRole('combobox').selectOption({ label: 'Analyst' });
   await sorter.getByRole('button', { name: 'Move' }).click();
   await sorter.waitFor({ state: 'detached' });
-  await until(page, name => JSON.parse(localStorage.getItem(name)).summary === 'Available from March', key);
+  await until(page, name => {
+    const { summary, experience } = JSON.parse(localStorage.getItem(name));
+    return summary === 'Available from March' && experience[0].bullets.length === 2;
+  }, key);
   const model = await saved(page);
   assert.deepEqual(model.experience[0].bullets, ['Built 4 reports', 'References on request']);
   assert.deepEqual(model.extras, []);
@@ -376,7 +379,7 @@ scenario('repositories chosen in Portfolio become projects to write about', asyn
   await page.getByRole('button', { name: 'Add from Portfolio' }).click();
   await page.getByRole('button', { name: 'Add web-kit' }).click();
   await editor(page).getByText('Added').waitFor();
-  assert.equal(await focused(page), 'repositories done');
+  await settles(() => focused(page), 'repositories done');
   await press(page, 'Enter');
   const entry = editor(page).locator('[data-section="projects"] .resume-row');
   assert.match(await entry.innerText(), /web-kit\s+No bullets yet\. TypeScript, React, forms/);
@@ -416,11 +419,11 @@ scenario('two tabs stay in step without taking the field that is being typed in'
   await page.locator('#resume-view').getByLabel('City or region').fill('York');
   await until(other, () => document.querySelector('[data-path="basics.location"]').value === 'York');
   assert.equal(await other.locator('#resume-view').getByLabel('Headline').inputValue(), 'Typed here ');
-  assert.equal(await focused(other), 'basics.headline');
+  await settles(() => focused(other), 'basics.headline');
   // Left untouched, it takes the newer value once the cursor moves on.
   await other.locator('#resume-view').getByLabel('Phone').focus();
   await until(other, () => document.querySelector('[data-path="basics.headline"]').value === 'From the first tab');
-  assert.equal(await focused(other), 'basics.phone');
+  await settles(() => focused(other), 'basics.phone');
   await other.keyboard.press('End');
   await other.keyboard.type('4');
   await until(other, name => JSON.parse(localStorage.getItem(name)).basics.phone.endsWith('1234'), key);

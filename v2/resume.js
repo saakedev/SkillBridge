@@ -1256,8 +1256,9 @@
   const source = byId('resume-source');
   source.addEventListener('change', async () => {
     const [file] = source.files;
-    if (file) await importFile(file);
+    // Cleared first: a file chosen while this one is read must not be lost.
     source.value = '';
+    if (file) await importFile(file);
   });
   const drop = byId('resume-drop');
   for (const type of ['dragenter', 'dragover']) {
