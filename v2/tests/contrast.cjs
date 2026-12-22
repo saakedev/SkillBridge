@@ -52,7 +52,7 @@ function ratio(a, b) {
 const text = 4.5, ui = 3;
 const pairs = [
   ...['canvas', 'paper', 'sunk', 'soft', 'hover', 'field', 'mark', 'brand-soft', 'signal-soft'].map(bg => ['ink', bg, text]),
-  ...['canvas', 'paper', 'sunk', 'soft', 'field'].map(bg => ['muted', bg, text]),
+  ...['canvas', 'paper', 'sunk', 'soft', 'field', 'hover', 'brand-soft'].map(bg => ['muted', bg, text]),
   ...['canvas', 'paper', 'sunk', 'soft', 'hover', 'brand-soft'].map(bg => ['brand-text', bg, text]),
   ['brand-ink', 'brand', text], ['brand-ink', 'brand-hover', text],
   ['signal-ink', 'signal', text], ['signal-text', 'signal-soft', text], ['signal-text', 'paper', text],
@@ -60,7 +60,7 @@ const pairs = [
   ...['deep', 'deep-2'].flatMap(bg => [['on-deep', bg, text], ['on-deep-muted', bg, text], ['signal', bg, text], ['on-deep-rule', bg, ui]]),
   ...['canvas', 'paper', 'sunk', 'soft'].map(bg => ['focus', bg, ui]),
   ['field-rule', 'field', ui], ['field-rule', 'paper', ui],
-  ['brand', 'paper', ui], ['brand', 'canvas', ui], ['danger-rule', 'paper', ui], ['signal-rule', 'paper', ui],
+  ['brand', 'paper', ui], ['brand', 'canvas', ui], ['brand', 'sunk', ui], ['brand', 'brand-soft', ui], ['danger-rule', 'paper', ui], ['signal-rule', 'paper', ui],
   ...['series-0', 'series-1', 'series-2', 'series-3', 'series-other'].map(fg => [fg, 'paper', ui]),
 ];
 

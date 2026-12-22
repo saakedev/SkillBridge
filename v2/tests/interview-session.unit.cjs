@@ -22,7 +22,7 @@ test('every length and focus gives that many different questions of the right ki
   for (const seed of [1, 2, 3, 99]) for (const count of [3, 5, 8]) for (const focus of ['job', 'technical', 'behavioural']) for (const given of [rows, []]) {
     const list = session.plan({ rows: given, focus, count, seed });
     assert.equal(list.length, count, [focus, count, seed].join());
-    assert.equal(new Set(ids(list)).size, count);
+    assert.equal(new Set(list.map(entry => entry.question.id + entry.requirement)).size, count);
     if (focus !== 'job') assert.ok(list.every(entry => entry.question.kind === focus), focus);
   }
   assert.equal(session.plan({ rows, count: 4 }).length, 5);
@@ -57,6 +57,14 @@ test('“Tell me about a time you did this” is left for the workbench unless i
   assert.notEqual(session.plan({ rows: list, focus: 'job', count: 3 })[0].question.id, 'practice-did-this');
   store.editAnswer(list[0]).notes = 'My story';
   assert.equal(session.plan({ rows: list, focus: 'job', count: 3 })[0].question.id, 'practice-did-this');
+});
+
+test('a requirement that names no subject gets the open question, once for each', () => {
+  const list = store.newPrep({ requirements: 'Fluent German\nA clean driving licence' }).rows;
+  const plan = session.plan({ rows: list, focus: 'job', count: 3 });
+  same(plan.slice(0, 2).map(entry => entry.question.id), ['practice-did-this', 'practice-did-this']);
+  same(plan.slice(0, 2).map(entry => entry.requirement).sort(), ['A clean driving licence', 'Fluent German']);
+  assert.notEqual(plan[2].question.id, 'practice-did-this');
 });
 
 test('questions from the last sessions come back only when nothing else is left', () => {

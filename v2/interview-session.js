@@ -41,13 +41,22 @@ window.SkillBridgeSession = (() => {
 
   const item = (question, row) => ({ question, rowId: row?.id ?? null, requirement: row?.quote ?? '' });
 
-  // The question chosen on the desk when the person worked on it. Otherwise the
-  // first one that makes sense on its own.
+  // "Tell me about a time you did this." It needs the requirement next to it, so
+  // it is a different question for each one.
+  const openEnded = 'practice-did-this';
+  const sameAs = ({ question, rowId }) => question.id + (question.id === openEnded ? ' ' + rowId : '');
+
+  // The question chosen on the workbench when the person worked on it. Otherwise
+  // the first one about the subject. The bank falls back on ownership and
+  // learning when a requirement names no subject; then the open one fits better.
   function deskQuestions(row) {
     const list = store.questionsOf(row, 6);
     const chosen = row.question || Object.keys(row.answers).length ? store.questionOf(row) : null;
-    const rest = list.filter(question => question !== chosen && question.id !== chosen?.id);
-    return [...chosen ? [chosen] : [], ...rest.filter(question => question.id !== 'practice-did-this'), ...rest.filter(question => question.id === 'practice-did-this')];
+    const rest = list.filter(question => question.id !== chosen?.id);
+    const open = rest.filter(question => question.id === openEnded);
+    const others = rest.filter(question => question.id !== openEnded);
+    const vague = others.every(question => question.theme === 'ownership' || question.theme === 'learning');
+    return [...chosen ? [chosen] : [], ...vague ? [...open, ...others] : [...others, ...open]];
   }
 
   // One from each requirement in turn, then a second one from each.
@@ -61,8 +70,8 @@ window.SkillBridgeSession = (() => {
     const seen = new Set();
     const distinct = [];
     for (const candidate of candidates) {
-      if (seen.has(candidate.question.id)) continue;
-      seen.add(candidate.question.id);
+      if (seen.has(sameAs(candidate))) continue;
+      seen.add(sameAs(candidate));
       distinct.push(candidate);
     }
     // Questions from the last sessions only come back when nothing else is left.
@@ -89,7 +98,7 @@ window.SkillBridgeSession = (() => {
 
     const kind = focus === 'technical' ? 'technical' : 'behavioural';
     const fromPosting = ordered.map(row => bank.questionsFor({ quote: row.quote, attachment: row.attachment, gap: row.gap, limit: 60 })
-      .filter(question => question.kind === kind && question.id !== 'practice-did-this').map(question => item(question, row)));
+      .filter(question => question.kind === kind && question.id !== openEnded).map(question => item(question, row)));
     const named = fromPosting.some(list => list.length);
     const others = kind === 'technical' && !skills.length && !named ? commonSkills : skills;
     // The longest session of the bank holds enough of each kind for ours.

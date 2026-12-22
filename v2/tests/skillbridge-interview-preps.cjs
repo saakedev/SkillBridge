@@ -55,8 +55,13 @@ scenario('each job has its own prep, with switching, renaming and a delete that 
   await open();
   assert.deepEqual(await page.locator('.prep-open-name').allInnerTexts(), ['Data analyst', 'UI developer']);
   assert.match(await page.locator('.prep-open').nth(1).innerText(), /Brightwell[\s\S]*0 of 3 ready/);
+  // A save that lands while the list is open redraws it and keeps the focus.
+  await page.locator('#requirements').evaluate(node => node.dispatchEvent(new Event('input')));
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator('.prep-open[aria-current="true"]').evaluate(node => document.activeElement === node), true);
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('#prep-menu').isVisible(), false);
+  assert.equal(await page.locator('#prep-switch').evaluate(node => document.activeElement === node), true);
   await open();
   await page.locator('.prep-open', { hasText: 'UI developer' }).click();
   await tab(page, 'Workbench');

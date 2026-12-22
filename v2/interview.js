@@ -143,6 +143,8 @@ window.SkillBridgeInterview = (() => {
   }
 
   function renderMenu() {
+    // A save can redraw the list while someone is using it.
+    const focused = [...ui['prep-list'].querySelectorAll('button')].indexOf(document.activeElement);
     ui['prep-list'].replaceChildren(...menuEntries().map(item => {
       const name = store.nameOf(item);
       const progress = store.progressOf(item);
@@ -154,6 +156,7 @@ window.SkillBridgeInterview = (() => {
         make('button', { type: 'button', className: 'icon-button', 'aria-label': 'Rename ' + name, onclick: () => askRename(item.id) }, icon('edit')),
         make('button', { type: 'button', className: 'icon-button', 'aria-label': 'Delete ' + name, onclick: () => deletePrep(item.id) }, icon('trash')));
     }));
+    if (focused >= 0) [...ui['prep-list'].querySelectorAll('button')].at(focused)?.focus();
   }
 
   function openMenu() {
@@ -296,8 +299,8 @@ window.SkillBridgeInterview = (() => {
   ui['prep-switch'].addEventListener('click', () => ui['prep-menu'].hidden ? openMenu() : closeMenu());
   ui['prep-new'].addEventListener('click', startPrep);
   ui['sample-start'].addEventListener('click', startPrep);
-  ui['prep-bar'].addEventListener('keydown', event => {
-    if (event.key === 'Escape') closeMenu(true);
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !document.querySelector('dialog[open]')) closeMenu(true);
   });
   document.addEventListener('pointerdown', event => {
     if (!ui['prep-menu'].hidden && !ui['prep-bar'].contains(event.target) && !event.target.closest?.('dialog, .toast')) closeMenu();
@@ -494,6 +497,9 @@ window.SkillBridgeInterview = (() => {
     }
     const next = store.nextRow(prep);
     ui.next.disabled = !next;
+    // One main action at a time: moving on takes over once this one has an answer.
+    const row = currentRow();
+    ui.next.classList.toggle('primary', Boolean(row) && (row.skipped || !store.needsWork(row)));
     ui['next-label'].textContent = next?.reason === 'practise' ? 'Next to practise' : 'Next unanswered';
   }
 
@@ -750,6 +756,10 @@ window.SkillBridgeInterview = (() => {
     renderBar();
     scheduleSave();
   }
+
+  // What is read back is cut at the same length, so nothing typed gets lost.
+  for (const field of [ui.notes, ui['gap-next'], ...starFields.values()]) field.maxLength = store.limits.notes;
+  for (const field of [ui.requirements, ui.resume]) field.maxLength = store.limits.source;
 
   ui.notes.addEventListener('input', () => {
     const row = currentRow();

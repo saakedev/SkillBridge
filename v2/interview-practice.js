@@ -364,7 +364,7 @@
     return make('li', '', make('span', { className: 'stone', 'aria-hidden': 'true', dataset: { state: entry.rating ?? 'new' } }),
       make('div', '', row && make('p', { className: 'help', dir: 'auto' }, row.quote), make('p', 'result-question', entry.question.text), make('p', 'help', facts.join(', ')),
         entry.recording && player(entry.recording),
-        row && button('Open on the workbench', { className: 'text-button', 'aria-label': 'Open on the workbench: ' + row.quote, onClick: () => {
+        row && entry.rating !== 'ready' && button('Open on the workbench', { className: 'text-button', 'aria-label': 'Open on the workbench: ' + row.quote, onClick: () => {
           interview.openRow(row.key, entry.question.id);
         } })));
   }

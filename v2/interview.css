@@ -172,7 +172,6 @@
 .covers ul, .reveal ul { display: grid; gap: .35rem; margin-block: 0 .8rem; padding-inline-start: 1.35rem; }
 .notes-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem 1rem; margin-block: 1.1rem .6rem; }
 .notes-head h4 { font-size: var(--text-m); }
-.notes-head .tab { min-block-size: 36px; padding-block: .2rem; }
 /* Fields grow with the text where the browser can do that. */
 #notes, #gap-next, .star-part textarea { field-sizing: content; }
 #notes { min-block-size: 11rem; line-height: 1.6; }
