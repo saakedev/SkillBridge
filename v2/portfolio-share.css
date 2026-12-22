@@ -196,3 +196,5 @@
   border-radius: var(--radius-l);
   background: var(--paper);
 }
+.public-portfolio-header .theme-toggle { color: var(--on-deep-muted); }
+.public-portfolio-header .theme-toggle:hover { background: var(--deep-2); color: var(--on-deep); }

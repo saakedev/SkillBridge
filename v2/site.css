@@ -22,8 +22,10 @@
 .site-hero-compact h1 { font-size: var(--text-3xl); }
 .site-lede { max-inline-size: 60ch; margin-block-start: 1rem; color: var(--on-deep-muted); font-size: 1.08rem; line-height: 1.6; }
 .site-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-block-start: 1.6rem; }
-.site-ghost { border-color: var(--on-deep-muted); color: var(--on-deep); }
-.site-ghost:hover { background: transparent !important; border-color: var(--signal) !important; color: var(--signal); }
+.masthead .site-ghost { border-color: var(--on-deep-muted); background: transparent; color: var(--on-deep); }
+.masthead .site-ghost:hover { border-color: var(--signal); background: transparent; color: var(--signal); }
+.masthead .button.primary { border-color: var(--signal); background: var(--signal); color: var(--signal-ink); }
+.masthead .button.primary:hover { border-color: var(--on-deep); background: var(--on-deep); color: #0c3f35; }
 .site-fineprint { margin-block-start: 1.1rem; color: var(--on-deep-muted); font-size: var(--text-s); }
 
 .site-main { padding-block: 0 clamp(2.5rem, 6vw, 4.5rem); }

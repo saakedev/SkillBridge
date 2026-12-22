@@ -10,6 +10,7 @@ It is a static web app in [`v2/`](./v2/). There is no account, no server of its 
 ## What works
 
 **Career plan** (`#/plan`)
+- Your plan drawn as a bridge: one arch per skill, solid when its milestone is done, shaded when your public work already shows a signal, and marked in yellow when it is next.
 - Fourteen roles: frontend, backend, full stack, Java, .NET, data science, data engineering, machine learning, mobile (cross-platform, Android, iOS), DevOps / cloud, test automation and application security. Each maps to five or six skills with an official learning resource, a proof project and a completion check.
 - Optional GitHub evidence: on request, the browser reads up to 50 of a user's own public, non-fork repositories from the GitHub REST API and matches primary languages and topics to the role's skills. The app states that labels are not proof of proficiency or authorship.
 - Milestones ordered gaps first, with time estimates at your weekly pace, progress tracking and next-step notes. Download the plan as text or print it to PDF.
@@ -27,7 +28,7 @@ It is a static web app in [`v2/`](./v2/). There is no account, no server of its 
 
 **Everywhere**
 - Each view and interview tab has its own URL (`#/plan`, `#/portfolio`, `#/interview`, `#/interview/job`, `#/interview/packet`), so links, reload and back/forward work.
-- Light and dark themes (system setting by default, or a System / Light / Dark toggle), WCAG AA colour contrast checked by a script, keyboard and screen-reader support, 44px targets, reduced motion and print styles.
+- Sidebar navigation on wide screens, a tab bar on phones, and light and dark themes (system setting by default, or a System / Light / Dark toggle), WCAG AA colour contrast checked by a script, keyboard and screen-reader support, 44px targets, reduced motion and print styles.
 - Plan, progress, interview draft and theme choice live in `localStorage`. Clear saved career data removes the plan, Start blank erases the interview draft, and clearing the browser's site data removes everything. See [`v2/privacy.html`](./v2/privacy.html) for exactly what is stored and sent.
 
 ### Limits
@@ -76,6 +77,8 @@ GitHub Actions (`.github/workflows/ci.yml`) runs every suite in Chrome and build
 
 ```
 v2/            the SkillBridge app (HTML, CSS, vanilla JS) and its tests
+               shell.js routes, store.js saved data, bridge.js the plan drawing,
+               one script and stylesheet per view, style.css the design tokens
 src/, public/  V1 React app (legacy, see below)
 functions/     V1 Firebase Functions (legacy)
 mcp-servers/   V1 Model Context Protocol tools (legacy, not used by either app)
