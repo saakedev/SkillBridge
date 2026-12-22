@@ -10,7 +10,7 @@ It is a static web app in [`v2/`](./v2/). There is no account, no server of its 
 ## What works
 
 **Career plan** (`#/plan`)
-- Seven roles: frontend, backend, full stack, data science, mobile, DevOps / cloud and machine learning engineer. Each maps to five or six skills with an official learning resource, a proof project and a completion check.
+- Fourteen roles: frontend, backend, full stack, Java, .NET, data science, data engineering, machine learning, mobile (cross-platform, Android, iOS), DevOps / cloud, test automation and application security. Each maps to five or six skills with an official learning resource, a proof project and a completion check.
 - Optional GitHub evidence: on request, the browser reads up to 50 of a user's own public, non-fork repositories from the GitHub REST API and matches primary languages and topics to the role's skills. The app states that labels are not proof of proficiency or authorship.
 - Milestones ordered gaps first, with time estimates at your weekly pace, progress tracking and next-step notes. Download the plan as text or print it to PDF.
 - Proof checks: on request, the browser reads the README, top-level files and language breakdown of up to five of those repositories (at most 15 API requests, cached by last push, stops at the rate limit) and shows, under each milestone, which signals of its "done when" check were found, with links to the matching file or README. These are automated hints, not a verdict.
