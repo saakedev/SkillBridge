@@ -18,7 +18,7 @@ async function addJob(page, text = posting, excerpts) {
   await button(page, 'New job').click();
   await page.getByLabel('Job posting').fill(text);
   if (excerpts !== undefined) await page.getByLabel('Résumé excerpts').fill(excerpts);
-  await until(page, name => localStorage.getItem(name)?.includes('Requirements'), key);
+  await until(page, ([name, words]) => Object.values(JSON.parse(localStorage.getItem(name))?.preps ?? {}).some(prep => prep.requirements === words), [key, text]);
 }
 
 scenario('each job has its own prep, with switching, renaming and a delete that can be undone', async (page, host) => {
@@ -126,6 +126,29 @@ scenario('typing in one job survives a save for another job in a second tab', as
   await page.locator('#prep-switch').click();
   await page.getByRole('button', { name: 'Delete Frontend Developer' }).click();
   await until(other, () => document.getElementById('notes').value === 'In the first tab');
+});
+
+scenario('an older copy saved by another tab does not replace newer work', async (page, host) => {
+  await page.goto(host.url + '#/interview');
+  await addJob(page, posting, experience);
+  const early = await page.evaluate(name => localStorage.getItem(name), key);
+  await tab(page, 'Workbench');
+  await notes(page).fill('Written after that copy was read');
+  await until(page, name => localStorage.getItem(name).includes('Written after'), key);
+  const other = await page.context().newPage();
+  await other.goto(host.url + '#/interview');
+  await other.evaluate(([name, value]) => localStorage.setItem(name, value), [key, early]);
+  await until(other, name => localStorage.getItem(name).includes('Written after'), key);
+  assert.equal(await notes(page).inputValue(), 'Written after that copy was read');
+});
+
+scenario('another new job can be started straight after pasting one', async (page, host) => {
+  await page.goto(host.url + '#/interview');
+  await button(page, 'New job').click();
+  await page.getByLabel('Job posting').fill(posting);
+  await page.evaluate(() => document.getElementById('prep-new').click());
+  assert.equal(await page.getByLabel('Job posting').inputValue(), '');
+  await until(page, name => Object.keys(JSON.parse(localStorage.getItem(name)).preps).length === 2, key);
 });
 
 scenario('setup sets the introduction and benefits aside and compares skills', async (page, host) => {

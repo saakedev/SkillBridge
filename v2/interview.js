@@ -89,8 +89,14 @@ window.SkillBridgeInterview = (() => {
 
   window.addEventListener('storage', event => {
     if (event.storageArea !== localStorage || ![store.key, store.legacyKey, null].includes(event.key)) return;
-    const result = store.read();
+    let result = store.read();
     if (result.error) return;
+    // A tab can save from a copy it read a moment too early and put older work
+    // back. The newer version of each prep is still here, so it is stored again.
+    const newer = saved => Object.values(doc.preps).filter(({ id, updatedAt }) => saved.preps[id]?.updatedAt < updatedAt);
+    if (newer(result.doc).length) {
+      result = store.commit(saved => { for (const mine of newer(saved)) saved.preps[mine.id] = mine; });
+    }
     const before = JSON.stringify(doc.preps[prep.id]);
     doc = result.doc;
     const saved = doc.preps[prep.id];
@@ -204,6 +210,8 @@ window.SkillBridgeInterview = (() => {
 
   function startPrep() {
     closeMenu();
+    // What was typed a moment ago counts when looking for an unused prep.
+    flushSave();
     const unused = isBlank(prep) ? prep : store.listPreps(doc).find(isBlank);
     if (unused) switchTo(unused.id);
     else {
