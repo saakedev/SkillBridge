@@ -7,12 +7,8 @@ const { before, after, test } = require('node:test');
 const { launch } = require('./skillbridge.cjs');
 
 const app = path.resolve(__dirname, '..');
-const mime = { html: 'text/html', js: 'text/javascript', css: 'text/css' };
-const files = new Set([
-  'index.html', 'style.css', 'app.js', 'career.js', 'career-data.js',
-  'portfolio.html', 'portfolio-share.js', 'portfolio-share.css', 'theme.js', 'resume-import.js',
-]);
-const csp = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://api.github.com; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+const mime = { html: 'text/html', js: 'text/javascript', css: 'text/css', woff2: 'font/woff2' };
+const csp = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 const legacy = '/lab/skillbridge/';
 const release = legacy + 'r-0123456789ab/';
 const account = 'fixture-share';
@@ -20,15 +16,22 @@ const goal = 'Synthetic private career goal';
 const privateMarker = 'synthetic-private';
 let server, origin, browser;
 
+// The app file behind an address at the root, the legacy path or a versioned release.
+function assetName(pathname) {
+  const name = pathname.replace(/^\/lab\/skillbridge\/(r-[a-f0-9]{12}\/)?/, '').replace(/^\//, '') || 'index.html';
+  return Object.hasOwn(mime, name.split('.').pop()) && !name.startsWith('tests/') ? name : null;
+}
+
 before(async () => {
   server = createServer(async (req, res) => {
     const pathname = new URL(req.url, 'http://localhost').pathname;
     if (pathname === legacy) return res.writeHead(307, { location: release }).end();
-    const filename = pathname.split('/').pop() || 'index.html';
-    if (!files.has(filename)) return res.writeHead(404).end();
+    const filename = assetName(pathname);
+    if (!filename) return res.writeHead(404).end();
+    const type = mime[filename.split('.').pop()];
     try {
       const body = await readFile(path.join(app, filename));
-      res.writeHead(200, { 'content-type': mime[filename.split('.').pop()], 'content-security-policy': csp }).end(body);
+      res.writeHead(200, { 'content-type': type, 'content-security-policy': csp }).end(body);
     } catch {
       res.writeHead(404).end();
     }
@@ -76,7 +79,7 @@ async function setup(page, entry) {
   await page.getByRole('button', { name: 'Save career plan' }).click();
   await page.getByRole('button', { name: 'Refresh GitHub evidence' }).click();
   await page.locator('#skill-coverage').getByRole('link', { name: 'selected-one', exact: true }).first().waitFor();
-  await page.getByRole('button', { name: 'Portfolio & résumé' }).click();
+  await page.getByRole('link', { name: 'Portfolio & résumé' }).click();
 }
 const control = page => page.getByRole('button', { name: 'Create public link' });
 const output = page => page.getByLabel('Public portfolio link');
@@ -142,11 +145,11 @@ test('updates link controls after selection changes and retires cached evidence 
   await page.getByRole('checkbox', { name: 'Include selected-one' }).check();
   await page.locator('#share-create:enabled').waitFor();
   await other.goto(origin + '/');
-  await other.getByRole('button', { name: 'Portfolio & résumé' }).click();
+  await other.getByRole('link', { name: 'Portfolio & résumé' }).click();
   await control(other).click();
   assert.equal(await output(other).isVisible(), true);
 
-  await page.getByRole('button', { name: 'Career plan', exact: true }).click();
+  await page.getByRole('link', { name: 'Career plan', exact: true }).click();
   api.setStatus(429);
   await page.getByRole('button', { name: 'Refresh GitHub evidence' }).click();
   await other.locator('#share-status', { hasText: /cached.*20\d{2}/i }).waitFor();
@@ -188,8 +191,8 @@ test('publishes a stable saake.dev link and opens it through the legacy 307 in a
   const page = await session(t);
   await github(page).ready;
   await page.route('https://saake.dev/lab/skillbridge/**', async route => {
-    const asset = new URL(route.request().url()).pathname.split('/').pop() || 'index.html';
-    if (!files.has(asset)) return route.abort();
+    const asset = assetName(new URL(route.request().url()).pathname);
+    if (!asset) return route.abort();
     return route.fulfill({
       contentType: mime[asset.split('.').pop()], headers: { 'content-security-policy': csp },
       body: await readFile(path.join(app, asset)),
@@ -230,8 +233,8 @@ test('publishes a stable saake.dev link and opens it through the legacy 307 in a
   await recipient.getByRole('heading', { name: 'Career plan', exact: true }).waitFor();
 
   await page.route('https://skillbridge.saake.dev/**', async route => {
-    const asset = new URL(route.request().url()).pathname.split('/').pop() || 'index.html';
-    if (!files.has(asset)) return route.abort();
+    const asset = assetName(new URL(route.request().url()).pathname);
+    if (!asset) return route.abort();
     return route.fulfill({
       contentType: mime[asset.split('.').pop()], headers: { 'content-security-policy': csp },
       body: await readFile(path.join(app, asset)),

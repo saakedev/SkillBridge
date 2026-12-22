@@ -6,8 +6,8 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; connect-src https://api.github.com; base-uri 'none'; object-src 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#0c2524" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0e2725" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#ecf1ef" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0f1b19" media="(prefers-color-scheme: dark)">
   <title>SkillBridge · Career workspace</title>
   <meta name="description" content="Plan what to learn for a developer role, build a portfolio from your public GitHub projects and prepare interview answers. Everything stays in your browser.">
   <meta property="og:type" content="website">
@@ -15,53 +15,82 @@
   <meta property="og:title" content="SkillBridge · Career workspace">
   <meta property="og:description" content="Plan what to learn, build a portfolio from public GitHub projects and prepare interview answers in your browser.">
   <meta name="twitter:card" content="summary">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20rx='6'%20fill='%23133230'/%3E%3Cpath%20d='M8%2023V9h7v14m3-7h6v7'%20fill='none'%20stroke='%23d9f78d'%20stroke-width='2.5'%20stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20rx='8'%20fill='%230c3f35'/%3E%3Cpath%20d='M4%2010h12v13h-2.4c0-5-1.6-7.4-3.8-7.4S6.4%2018%206.4%2023H4z'%20fill='%23fff'/%3E%3Cpath%20d='M16%2010h12v13h-2.4c0-5-1.6-7.4-3.8-7.4S18.4%2018%2018.4%2023H16z'%20fill='%23ffc53d'/%3E%3C/svg%3E">
+  <link rel="preload" href="./fonts/overpass-latin.woff2" as="font" type="font/woff2" crossorigin>
   <script src="./theme.js"></script>
   <script src="./portfolio-share.js"></script>
   <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./bridge.css">
+  <link rel="stylesheet" href="./plan.css">
+  <link rel="stylesheet" href="./portfolio.css">
   <link rel="stylesheet" href="./portfolio-share.css">
-  <script src="./app.js" defer></script>
+  <link rel="stylesheet" href="./interview.css">
+  <script src="./dom.js" defer></script>
   <script src="./career-data.js" defer></script>
-  <script src="./career.js" defer></script>
+  <script src="./store.js" defer></script>
+  <script src="./shell.js" defer></script>
+  <script src="./bridge.js" defer></script>
+  <script src="./exports.js" defer></script>
+  <script src="./plan.js" defer></script>
+  <script src="./portfolio.js" defer></script>
+  <script src="./interview.js" defer></script>
   <script src="./resume-import.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to workspace</a>
-  <header class="masthead">
-    <div class="wrap">
-      <div class="topline">
-        <div class="identity">
-          <a href="https://saake.dev/lab/" aria-label="Back to Lab">Lab</a>
-          <span class="brand">SkillBridge</span>
-        </div>
-        <div class="topline-end">
-          <span class="privacy" id="workspace-privacy">Saved on this device</span>
-          <button type="button" class="theme-toggle" data-theme-toggle aria-label="Colour theme: System. Change theme"><span class="theme-icon" aria-hidden="true"></span><span data-theme-label>System</span></button>
-        </div>
-      </div>
-      <div class="intro">
-        <div>
-          <h1 id="workspace-heading" tabindex="-1">Career plan</h1>
-          <p id="workspace-description">Use public GitHub evidence to choose what to learn and which projects to show.</p>
-        </div>
-        <nav class="views" aria-label="Workspace views">
-          <button type="button" class="view" data-workspace="career" aria-pressed="true" aria-controls="career">Career plan</button>
-          <button type="button" class="view" data-workspace="showcase" aria-pressed="false" aria-controls="showcase">Portfolio &amp; résumé</button>
-          <button type="button" class="view" data-workspace="interview" aria-pressed="false" aria-controls="interview">Interview prep</button>
-        </nav>
-      </div>
-      <nav class="views interview-nav" id="interview-nav" aria-label="Interview prep views" hidden>
-          <button type="button" class="view" id="workbench-tab" aria-pressed="true" aria-controls="workbench">Workbench</button>
-          <button type="button" class="view" id="sources-tab" aria-pressed="false" aria-controls="sources">Job &amp; résumé</button>
-          <button type="button" class="view" id="packet-tab" aria-pressed="false" aria-controls="packet">Prep packet</button>
-      </nav>
+  <svg hidden>
+    <symbol id="i-plan" viewBox="0 0 24 24"><path d="M3 8h18M3 8v10m18-10v10M12 8v10M3 18c0-4 1.8-6 4.5-6s4.5 2 4.5 6c0-4 1.8-6 4.5-6s4.5 2 4.5 6"/></symbol>
+    <symbol id="i-portfolio" viewBox="0 0 24 24"><rect x="3.5" y="4" width="7" height="7" rx="1.5"/><rect x="13.5" y="4" width="7" height="7" rx="1.5"/><rect x="3.5" y="14" width="7" height="6" rx="1.5"/><rect x="13.5" y="14" width="7" height="6" rx="1.5"/></symbol>
+    <symbol id="i-interview" viewBox="0 0 24 24"><path d="M4 5.5h16v11h-8.5L7 20v-3.5H4z"/><path d="M8 9.5h8M8 12.5h5"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-5.5-5.5L19 12l-5.5 5.5"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6.5 9.5 5.5 5.5 5.5-5.5"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M13 5h6v6M19 5l-9 9M10 6H5.5v12.5H18V14"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14"/></symbol>
+    <symbol id="i-print" viewBox="0 0 24 24"><path d="M7 9V4h10v5M7 17H4V9h16v8h-3"/><path d="M7 14h10v6H7z"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 9V4H4v11h5"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4m7-4v4"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5.5m4-5.5v5.5"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M5 19l1-4.5L16.5 4 20 7.5 9.5 18z"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5m-5.5 5.5L12 5l5.5 5.5"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14m-5.5-5.5L12 19l5.5-5.5"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.300L19.5 9M19.5 4v5h-5"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="m10 14 4-4M8 11l-2.5 2.5a3.5 3.5 0 0 0 5 5L13 16M16 13l2.5-2.5a3.5 3.5 0 0 0-5-5L11 8"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7.5 5v14l11-7z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8.5 5.5v13m7-13v13"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.5v.1"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><path d="M6 12h.1M12 12h.1M18 12h.1" stroke-width="3"/></symbol>
+  </svg>
+  <div class="app">
+  <header class="side">
+    <a class="brand" href="#/plan">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect class="brand-tile" width="32" height="32" rx="8"/><path class="brand-built" d="M4 10h12v13h-2.4c0-5-1.6-7.4-3.8-7.4S6.4 18 6.4 23H4z"/><path class="brand-next" d="M16 10h12v13h-2.4c0-5-1.6-7.4-3.8-7.4s-3.4 2.4-3.4 7.4H16z"/></svg>
+      SkillBridge
+    </a>
+    <nav class="nav" aria-label="Workspace">
+      <a href="#/plan" data-view="plan"><svg class="icon" aria-hidden="true"><use href="#i-plan"/></svg>Career plan</a>
+      <a href="#/portfolio" data-view="portfolio"><svg class="icon" aria-hidden="true"><use href="#i-portfolio"/></svg>Portfolio &amp; résumé</a>
+      <a href="#/interview" data-view="interview"><svg class="icon" aria-hidden="true"><use href="#i-interview"/></svg>Interview prep</a>
+    </nav>
+    <div class="side-foot">
+      <span class="privacy" id="workspace-privacy">Saved on this device</span>
+      <button type="button" class="theme-toggle" data-theme-toggle aria-label="Colour theme: System. Change theme"><span class="theme-icon" aria-hidden="true"></span><span data-theme-label>System</span></button>
     </div>
   </header>
 
-  <main id="main" class="wrap content" tabindex="-1">
-    <div id="career">
+  <div class="page">
+  <header class="page-head">
+    <h1 id="workspace-heading" tabindex="-1">Career plan</h1>
+    <p id="workspace-description"></p>
+  </header>
+  <main id="main" class="content" tabindex="-1">
+    <div id="career" hidden>
       <div class="career-onboarding" id="career-onboarding">
-      <section class="career-panel career-setup" aria-labelledby="setup-title">
+      <section class="panel career-panel career-setup" aria-labelledby="setup-title">
         <h2 id="setup-title">Set your direction</h2>
         <p class="setup-intro">Choose a target role and how much time you have. Add a GitHub username to see which skills your public projects support.</p>
         <form id="career-form">
@@ -115,8 +144,14 @@
         <button type="button" class="button" id="open-example">Explore the frontend example</button>
       </aside>
       </div>
-      <div id="career-results" class="career-results" hidden>
-        <section class="career-panel" aria-labelledby="coverage-title">
+      <div id="career-results" hidden>
+        <section class="bridge-panel" aria-labelledby="bridge-title">
+          <h2 id="bridge-title"></h2>
+          <p id="bridge-summary"></p>
+          <div id="bridge"></div>
+        </section>
+        <div class="career-columns">
+        <section class="panel career-panel" aria-labelledby="coverage-title">
           <h2 id="coverage-title" tabindex="-1">Skill gaps</h2>
           <p class="help" id="coverage-summary"></p>
           <div id="proof-actions" hidden>
@@ -128,11 +163,11 @@
           <p class="help" id="proof-status" role="status"></p>
           <ul class="career-list" id="skill-coverage"></ul>
         </section>
-        <section class="career-panel" aria-labelledby="milestone-title">
+        <section class="panel career-panel" aria-labelledby="milestone-title">
           <h2 id="milestone-title">Learning milestones</h2>
           <p id="plan-goal" class="help"></p>
           <p id="plan-progress" class="help" role="status"></p>
-          <progress id="progress-meter" aria-label="Milestone completion"></progress>
+          <progress class="meter" id="progress-meter" aria-label="Milestone completion"></progress>
           <ol class="career-list" id="milestones"></ol>
           <div class="career-actions">
             <button type="button" class="button" id="plan-download">Download plan text</button>
@@ -140,13 +175,18 @@
           </div>
           <p class="help" id="plan-export-status" role="status"></p>
         </section>
+        </div>
       </div>
     </div>
 
     <section id="showcase" hidden aria-label="Portfolio and résumé">
-      <p class="career-panel" id="showcase-empty"></p>
-      <div class="career-results" id="showcase-content" hidden>
-        <section class="career-panel" aria-labelledby="portfolio-title">
+      <div class="empty-state" id="showcase-empty">
+        <h2>Nothing to show yet</h2>
+        <p id="showcase-empty-text"></p>
+        <div class="actions"><a class="button primary" href="#/plan">Go to Career plan</a></div>
+      </div>
+      <div class="career-columns" id="showcase-content" hidden>
+        <section class="panel career-panel" aria-labelledby="portfolio-title">
           <h2 id="portfolio-title">Project portfolio</h2>
           <p class="help">Choose public repositories to include. GitHub language and topic labels describe each repository.</p>
           <div class="career-actions">
@@ -176,7 +216,7 @@
             </div>
           </section>
         </section>
-        <section class="career-panel" aria-labelledby="resume-title">
+        <section class="panel career-panel" aria-labelledby="resume-title">
           <h2 id="resume-title" tabindex="-1">Project résumé</h2>
           <p class="help">Review the selected projects and explain your own contribution before applying.</p>
           <div id="career-resume"></div>
@@ -190,8 +230,13 @@
     </section>
 
     <div id="interview" hidden>
+    <div class="tabs interview-nav" id="interview-nav" role="group" aria-label="Interview prep views">
+      <button type="button" class="tab" id="workbench-tab" aria-pressed="true" aria-controls="workbench">Workbench</button>
+      <button type="button" class="tab" id="sources-tab" aria-pressed="false" aria-controls="sources">Job &amp; résumé</button>
+      <button type="button" class="tab" id="packet-tab" aria-pressed="false" aria-controls="packet">Prep packet</button>
+    </div>
     <p id="draft-warning" class="evidence-note draft-warning" hidden></p>
-    <section class="source-panel" id="sources" aria-labelledby="sources-title" hidden>
+    <section class="panel source-panel" id="sources" aria-labelledby="sources-title" hidden>
       <div class="panel-header">
         <div>
           <h2 id="sources-title">Job &amp; résumé</h2>
@@ -287,7 +332,7 @@
       </div>
     </div>
 
-    <section id="packet" class="packet" aria-labelledby="packet-title" hidden>
+    <section id="packet" class="panel packet" aria-labelledby="packet-title" hidden>
       <div class="panel-header">
         <div>
           <h2 id="packet-title" tabindex="-1">Prep packet</h2>
@@ -303,12 +348,12 @@
     </section>
     </div>
     <article id="career-print-document" hidden aria-label="Print document"></article>
-    <noscript><p class="empty">Enable JavaScript to use the workspace.</p></noscript>
+    <noscript><p class="notice">Enable JavaScript to use the workspace.</p></noscript>
     <p id="announcement" class="visually-hidden" role="status"></p>
   </main>
   <footer class="site-footer">
     <div class="wrap">
-      <span class="brand-mark">SkillBridge</span>
+      <a href="https://saake.dev/lab/" aria-label="Back to Lab">Lab</a>
       <nav aria-label="About SkillBridge">
         <a href="./landing.html">About</a>
         <a href="./privacy.html">Privacy</a>
@@ -317,6 +362,9 @@
       </nav>
     </div>
   </footer>
+  </div>
+  </div>
+  <div class="toasts" id="toasts" role="status"></div>
   <dialog id="discard-dialog" aria-labelledby="discard-title" aria-describedby="discard-message">
     <h2 id="discard-title">Discard this draft?</h2>
     <p id="discard-message">This erases the pasted text, attachments and answer notes saved in this browser.</p>

@@ -488,11 +488,14 @@ function showView(view, focus = false) {
   else (currentRow() ? ui['active-title'] : ui['empty-title']).focus();
 }
 
-// User-initiated changes also update the address bar (see career.js router).
+// User-initiated changes also update the address bar (see shell.js).
 function openView(view, focus = false) {
   showView(view, focus);
-  window.SkillBridgeRouter?.interviewView(view);
+  window.SkillBridgeShell.tabChanged('interview', view);
 }
+window.addEventListener('skillbridge:view', ({ detail }) => {
+  if (detail.path === 'interview') showView(detail.tab, detail.focus);
+});
 
 window.SkillBridgeInterview = { showView };
 

@@ -4,7 +4,7 @@ const { suite, until } = require('./lib/harness.js');
 const { scenario } = suite();
 const heading = page => page.locator('#workspace-heading');
 const hash = page => page.evaluate(() => location.hash);
-const workspace = (page, name) => page.getByRole('button', { name, exact: true });
+const workspace = (page, name) => page.getByRole('link', { name, exact: true });
 
 scenario('each workspace view has its own URL and back/forward move between them', async (page, host) => {
   await page.goto(host.url);
@@ -35,7 +35,7 @@ scenario('each workspace view has its own URL and back/forward move between them
   await until(page, () => location.hash === '#/portfolio');
   await page.locator('#showcase').waitFor();
   assert.equal(await heading(page).innerText(), 'Portfolio & résumé');
-  assert.equal(await workspace(page, 'Portfolio & résumé').getAttribute('aria-pressed'), 'true');
+  assert.equal(await workspace(page, 'Portfolio & résumé').getAttribute('aria-current'), 'page');
   await page.goBack();
   await page.locator('#career').waitFor();
   assert.equal(await heading(page).innerText(), 'Career plan');

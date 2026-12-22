@@ -1,0 +1,6 @@
+/* Portfolio & résumé view. */
+#career-resume { margin-block-start: 1rem; }
+#career-resume section { padding-block: .9rem; border-block-start: 1px solid var(--rule); }
+#career-resume > p { margin-block-end: .7rem; font-weight: 600; }
+#career-resume section p { overflow-wrap: anywhere; }
+#portfolio-more[open] > summary { margin-block-end: .4rem; }

@@ -1,0 +1,37 @@
+/* The bridge: one arch per skill. See bridge.js for what the states mean. */
+.bridge-panel {
+  min-inline-size: 0; padding: clamp(1.2rem, 3vw, 2rem) clamp(1.1rem, 3vw, 2rem) clamp(1.1rem, 2.4vw, 1.6rem); border-radius: var(--radius-l);
+  background: var(--deep); color: var(--on-deep); --focus: var(--signal);
+}
+.bridge-panel h2 { font-size: var(--text-2xl); font-weight: 800; letter-spacing: -.02em; }
+.bridge-panel > p, .bridge-panel .help { max-inline-size: 62ch; margin-block-start: .4rem; color: var(--on-deep-muted); }
+.bridge {
+  display: grid; grid-template-columns: repeat(var(--spans), minmax(0, 1fr)); margin-block-start: 1.6rem; padding: 0; list-style: none;
+}
+.bridge-control {
+  display: grid; grid-template-rows: auto auto 1fr; justify-items: center; inline-size: 100%; block-size: 100%; padding: 0; border: 0; background: transparent;
+  color: inherit; text-align: center; font-size: var(--text-s); line-height: 1.35;
+}
+.bridge-control:focus-visible { outline-offset: 4px; border-radius: var(--radius-s); }
+.bridge-arch { display: block; inline-size: 100%; block-size: clamp(3.4rem, 9vw, 7rem); overflow: visible; border-block-end: 2px solid var(--on-deep-rule); }
+.bridge-ghost { fill: transparent; transition: fill var(--motion) ease; }
+.bridge-outline { fill: none; stroke: var(--on-deep-rule); stroke-width: 2; stroke-dasharray: 5 5; }
+.bridge-fill { fill: var(--on-deep); transition: clip-path 500ms cubic-bezier(.3, .7, .2, 1); }
+.bridge-span[data-state="evidence"] .bridge-ghost { fill: #ffffff33; }
+.bridge-span[data-state="evidence"] .bridge-outline, .bridge-span[data-state="built"] .bridge-outline { stroke: none; }
+.bridge-span[data-next] .bridge-outline { stroke: var(--signal); stroke-width: 3; stroke-dasharray: none; }
+.bridge-span[data-next] .bridge-fill { fill: var(--signal); }
+button.bridge-control:hover .bridge-ghost { fill: #ffffff40; }
+.bridge-label { margin-block-start: .6rem; padding-inline: .25rem; font-weight: 700; font-size: var(--text-m); overflow-wrap: anywhere; }
+.bridge-detail { padding-inline: .25rem; color: var(--on-deep-muted); }
+.bridge-span[data-next] .bridge-detail { color: var(--signal); font-weight: 650; }
+@media (max-width: 44rem) {
+  /* Names don't fit under arches this narrow. Screen readers still get them, and
+     the milestones below carry the same names. */
+  .bridge { margin-block-start: 1.2rem; }
+  .bridge-label, .bridge-detail { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .bridge-control { min-block-size: 44px; }
+}
+@media print {
+  .bridge-panel { padding: 0; background: none; color: #121212; }
+}
