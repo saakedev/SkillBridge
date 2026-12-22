@@ -158,11 +158,9 @@ async function fetchPublicEvidence(username) {
   try {
     response = await fetch(url, { credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(10000) });
   } catch {
-    throw new Error('Could not reach GitHub. Check your connection and try again.');
+    throw Object.assign(new Error('Could not reach GitHub. Check your connection and try again.'), { reason: 'offline' });
   }
-  if (response.status === 403 || response.status === 429) {
-    throw new Error('GitHub is limiting this request. If you reached the public rate limit, wait before trying again.');
-  }
+  if (response.status === 403 || response.status === 429) throw new GitHubLimitError(limitReset(response));
   if (response.status === 404) return { status: 'not-found' };
   if (!response.ok) throw new Error('GitHub is temporarily unavailable. Try again later.');
   return {
@@ -299,7 +297,8 @@ function proofFor(skill, factsByRepo) {
 
 class GitHubLimitError extends Error {
   constructor(resetAt) {
-    super('GitHub is limiting requests.');
+    super('GitHub’s public rate limit is used up for now. It allows 60 requests an hour without sign-in.');
+    this.reason = 'limited';
     this.resetAt = resetAt;
   }
 }

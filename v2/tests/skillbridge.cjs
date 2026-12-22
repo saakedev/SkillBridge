@@ -102,6 +102,16 @@ function registerTests() {
       private: false, fork, language, topics, pushed_at: '2025-07-01T00:00:00Z' };
   }
 
+  // Opens a milestone, unless it is open already.
+  async function openMilestone(page, name) {
+    const toggle = page.locator('#career-results').getByRole('heading', { name, exact: true }).getByRole('button');
+    if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+  }
+
+  async function editPlan(page) {
+    await page.getByRole('button', { name: 'Edit plan' }).click();
+  }
+
   scenario('a confirmed 404 retires cached projects and exports across tabs', async page => {
     const account = 'fixture-stale';
     let response = 200;
@@ -146,7 +156,7 @@ function registerTests() {
     assert.equal(await readPortfolio(other), null);
     response = 200;
     name = 'replacement-project';
-    await refresh();
+    await page.getByRole('button', { name: 'Check on GitHub' }).click();
     await other.getByRole('link', { name, exact: true }).first().waitFor();
     assert.deepEqual((await readPortfolio(other)).projects.map(repo => repo.name), [name]);
   }, {}, true);
@@ -159,7 +169,7 @@ function registerTests() {
     await page.getByRole('button', { name: 'Save career plan' }).click();
     const other = await page.context().newPage();
     await other.goto(host.url);
-    await other.getByLabel('Your next step for HTML').fill('Retired synthetic step');
+    await other.getByLabel('Notes for HTML').fill('Retired synthetic step');
     assert.equal(await other.evaluate(() => navigator.locks.request('skillbridge-career-v2', () =>
       localStorage.getItem('skillbridge-career-v2:initial').includes('Retired synthetic step'))), true);
     let releaseRequest;
@@ -174,6 +184,7 @@ function registerTests() {
     try {
       await page.getByRole('button', { name: 'Refresh GitHub evidence' }).click();
       await requested;
+      await editPlan(other);
       await other.getByRole('button', { name: 'Clear saved career data' }).click();
       await other.getByRole('button', { name: 'Clear data', exact: true }).click();
       await page.locator('#career-results').waitFor({ state: 'hidden' });
@@ -190,7 +201,7 @@ function registerTests() {
     assert.equal(await setup.inputValue(), '');
     await setup.selectOption('frontend');
     await page.getByRole('button', { name: 'Save career plan' }).click();
-    assert.equal(await page.getByLabel('Your next step for HTML').inputValue(), '');
+    assert.equal(await page.getByLabel('Notes for HTML').inputValue(), '');
     assert.equal(await page.evaluate(() => window.getSkillBridgePortfolio()), null);
   }, {}, true);
 
@@ -224,8 +235,9 @@ function registerTests() {
     } finally {
       unblock();
     }
-    await page.locator('#refresh-evidence:enabled').waitFor();
     await page.locator('#github-status', { hasText: /not found/i }).waitFor();
+    await page.locator('#evidence-panel[aria-busy="false"]').waitFor();
+    assert.match(await page.locator('#github-status').innerText(), /not found/i);
     assert.equal(await page.evaluate(() => window.getSkillBridgePortfolio()), null);
     assert.equal(await other.evaluate(() => window.getSkillBridgePortfolio()), null);
   }, {}, true);
@@ -250,7 +262,8 @@ function registerTests() {
       evidence: { status: 'snapshot', fetchedAt: '2025-07-01T00:00:00.000Z' },
       projects: [{ name: 'public-project', url: 'https://github.com/fixture-legacy/public-project' }],
     });
-    await page.getByRole('checkbox', { name: 'Mark HTML milestone complete' }).check();
+    await openMilestone(page, 'HTML');
+    await page.getByRole('button', { name: 'Mark HTML complete' }).click();
     await page.locator('#plan-progress', { hasText: /2 of/ }).waitFor();
     assert.equal(await page.evaluate(() => localStorage.getItem('skillbridge-career-v1')), null);
   }, {}, true);
@@ -289,8 +302,9 @@ function registerTests() {
     await page.getByRole('button', { name: 'Save career plan' }).click();
     await page.getByRole('button', { name: 'Refresh GitHub evidence' }).click();
     await page.locator('#skill-coverage').getByText('component-library', { exact: true }).first().waitFor();
-    assert.match(await page.locator('#skill-coverage').innerText(), /React[\s\S]*GitHub topic/);
-    assert.match(await page.locator('#skill-coverage').innerText(), /CSS[\s\S]*Not observed/);
+    await openMilestone(page, 'React');
+    assert.match(await page.locator('#milestone-react .evidence-sources').innerText(), /component-library\s*GitHub topic: react/);
+    assert.match(await page.locator('#coverage-missing').innerText(), /^Not seen yet: HTML, CSS and JavaScript\.$/);
     assert.match(await page.locator('#milestones h3').first().innerText(), /HTML/);
     await page.getByRole('link', { name: 'Portfolio & résumé' }).click();
     assert.deepEqual(await page.locator('[data-view][aria-current="page"]').allTextContents(), ['Portfolio & résumé']);
@@ -316,12 +330,14 @@ function registerTests() {
     await page.getByRole('link', { name: 'Portfolio & résumé' }).click();
     assert.equal(await page.getByRole('checkbox', { name: 'Include component-library' }).isChecked(), false);
     await page.getByRole('link', { name: 'Career plan', exact: true }).click();
+    await editPlan(page);
     await page.getByLabel('Target role').selectOption('data-science');
     await page.getByLabel('GitHub username').fill('fixture-data');
     await page.getByRole('button', { name: 'Save career plan' }).click();
     await page.getByRole('button', { name: 'Refresh GitHub evidence' }).click();
     await page.locator('#skill-coverage').getByText('dataset-study', { exact: true }).first().waitFor();
-    assert.match(await page.locator('#skill-coverage').innerText(), /Pandas[\s\S]*GitHub topic/);
+    await openMilestone(page, 'Pandas');
+    assert.match(await page.locator('#milestone-pandas .evidence-sources').innerText(), /dataset-study\s*GitHub topic: pandas/);
     assert.doesNotMatch(await page.locator('#skill-coverage').innerText(), /component-library|React/);
     assert.match(await page.locator('#milestones h3').first().innerText(), /SQL/);
     assert.ok(await page.locator('#milestones a[href^="https://"]').count() > 0);
@@ -349,8 +365,9 @@ function registerTests() {
       }));
     }));
     try {
+      await openMilestone(page, 'Python');
+      await page.getByLabel('Notes for Python').fill('Publish the validation fixture.');
       await page.locator('#milestones').getByRole('checkbox').first().check();
-      await page.getByLabel('Your next step for Python').fill('Publish the validation fixture.');
       await page.reload();
     } finally {
       await lockingTab.evaluate(() => window.releaseCareerTestLock());
@@ -359,15 +376,15 @@ function registerTests() {
     assert.equal(await page.getByLabel('Target role').inputValue(), 'backend');
     assert.equal(await page.getByLabel('Hours per week').inputValue(), '2');
     assert.equal(await page.locator('#milestones').getByRole('checkbox').first().isChecked(), true);
-    assert.match(await page.locator('#plan-progress').innerText(), /1 of/);
-    assert.equal(await page.getByLabel('Your next step for Python').inputValue(), 'Publish the validation fixture.');
+    assert.match(await page.locator('#milestones').innerText(), /1 of 5 steps done/);
+    assert.equal(await page.getByLabel('Notes for Python').inputValue(), 'Publish the validation fixture.');
     const downloaded = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Download plan text' }).click();
-    assert.match(await readFile(await (await downloaded).path(), 'utf8'), /My next step · Publish the validation fixture/);
+    assert.match(await readFile(await (await downloaded).path(), 'utf8'), /Notes\nPublish the validation fixture/);
     await page.evaluate(() => { window.print = () => window.dispatchEvent(new Event('beforeprint')); });
     await page.getByRole('button', { name: 'Print / save plan PDF' }).click();
     await page.emulateMedia({ media: 'print' });
-    assert.equal(await page.getByText('My next step · Publish the validation fixture.').isVisible(), true);
+    assert.equal(await page.locator('#career-print-document').getByText('Publish the validation fixture.').isVisible(), true);
     await page.emulateMedia({ media: 'screen' });
     for (const [mode, expected] of [['quota', /rate limit/i], ['offline', /could not reach GitHub/i]]) {
       response = mode;
@@ -376,6 +393,7 @@ function registerTests() {
       assert.match(await page.locator('#skill-coverage').innerText(), /service/);
     }
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await editPlan(page);
     await page.getByRole('button', { name: 'Clear saved career data' }).click();
     await page.getByRole('button', { name: 'Keep data' }).click();
     assert.equal(await page.getByLabel('Target role').inputValue(), 'backend');
