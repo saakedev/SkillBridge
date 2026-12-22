@@ -7,34 +7,33 @@ const { chromium } = require('playwright-core');
 
 const application = path.resolve(__dirname, '..');
 const prefix = '/lab/skillbridge/';
-const assets = new Map(['/', prefix].flatMap(base => [
-  [base, ['index.html', 'text/html']],
-  [base + 'index.html', ['index.html', 'text/html']],
-  [base + 'style.css', ['style.css', 'text/css']],
-  [base + 'app.js', ['app.js', 'text/javascript']],
-  [base + 'career.js', ['career.js', 'text/javascript']],
-  [base + 'career-data.js', ['career-data.js', 'text/javascript']],
-  [base + 'portfolio-share.js', ['portfolio-share.js', 'text/javascript']],
-  [base + 'theme.js', ['theme.js', 'text/javascript']],
-  [base + 'portfolio-share.css', ['portfolio-share.css', 'text/css']],
-  [base + 'portfolio.html', ['portfolio.html', 'text/html']],
-  [base + 'resume-import.js', ['resume-import.js', 'text/javascript']],
-  [base + 'vendor/pdfjs/pdf.min.mjs', ['vendor/pdfjs/pdf.min.mjs', 'text/javascript']],
-  [base + 'vendor/pdfjs/pdf.worker.min.mjs', ['vendor/pdfjs/pdf.worker.min.mjs', 'text/javascript']],
-]));
+const types = {
+  '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json',
+};
+
+// Files of the app itself, at the root and under the legacy path. Anything else is a 404.
+function assetFor(address) {
+  const { pathname } = new URL(address, 'http://localhost');
+  const name = (pathname.startsWith(prefix) ? pathname.slice(prefix.length) : pathname.slice(1)) || 'index.html';
+  const contentType = types[path.extname(name)];
+  const file = path.join(application, name);
+  if (!contentType || name.startsWith('tests/') || !file.startsWith(application + path.sep)) return null;
+  return [file, contentType];
+}
 
 async function serve() {
   const requests = [];
   const server = createServer(async (request, response) => {
     requests.push(request.url);
-    const asset = assets.get(request.url);
+    const asset = assetFor(request.url);
     if (!asset) {
       response.writeHead(404).end();
       return;
     }
-    const [name, contentType] = asset;
+    const [file, contentType] = asset;
     try {
-      const content = await readFile(path.join(application, name));
+      const content = await readFile(file);
       response.writeHead(200, {
         'Content-Type': contentType + '; charset=utf-8',
         'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; connect-src https://api.github.com; base-uri 'none'; object-src 'none'",
@@ -87,7 +86,7 @@ function registerTests() {
       });
       try {
         assert.equal((await page.goto(host.url)).status(), 200);
-        if (!career) await page.getByRole('button', { name: 'Interview prep', exact: true }).click();
+        if (!career) await page.getByRole('link', { name: 'Interview prep', exact: true }).click();
         await exercise(page);
         assert.deepEqual(faults.filter(error => !career || !/Failed to load resource/.test(error)), []);
         assert.deepEqual(external.filter(url => !career || new URL(url).origin !== 'https://api.github.com'), []);
@@ -118,7 +117,7 @@ function registerTests() {
     await page.locator('#skill-coverage').getByRole('link', { name, exact: true }).waitFor();
     const other = await page.context().newPage();
     await other.goto(host.url);
-    await other.getByRole('button', { name: 'Portfolio & résumé' }).click();
+    await other.getByRole('link', { name: 'Portfolio & résumé' }).click();
     response = 429;
     await refresh();
     await other.locator('#showcase').getByText(/Cached GitHub evidence/i).waitFor();
@@ -142,7 +141,7 @@ function registerTests() {
     await other.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
     assert.doesNotMatch(await other.locator('#career-print-document').textContent(), /old-project/);
     await other.reload();
-    await other.getByRole('button', { name: 'Portfolio & résumé' }).click();
+    await other.getByRole('link', { name: 'Portfolio & résumé' }).click();
     await other.locator('#showcase-empty', { hasText: /not found/i }).waitFor();
     assert.equal(await readPortfolio(other), null);
     response = 200;
@@ -293,8 +292,8 @@ function registerTests() {
     assert.match(await page.locator('#skill-coverage').innerText(), /React[\s\S]*GitHub topic/);
     assert.match(await page.locator('#skill-coverage').innerText(), /CSS[\s\S]*Not observed/);
     assert.match(await page.locator('#milestones h3').first().innerText(), /HTML/);
-    await page.getByRole('button', { name: 'Portfolio & résumé' }).click();
-    assert.deepEqual(await page.locator('button[data-workspace][aria-pressed="true"]').allTextContents(), ['Portfolio & résumé']);
+    await page.getByRole('link', { name: 'Portfolio & résumé' }).click();
+    assert.deepEqual(await page.locator('[data-view][aria-current="page"]').allTextContents(), ['Portfolio & résumé']);
     assert.equal(await page.locator('#portfolio-projects').getByRole('link', { name: 'component-library' }).getAttribute('href'),
       'https://github.com/fixture-ui/component-library');
     assert.doesNotMatch(await page.locator('#portfolio-projects').innerText(), /unrelated-fork/);
@@ -314,9 +313,9 @@ function registerTests() {
     await page.locator('#career-download[disabled]').waitFor();
     assert.equal(await page.getByRole('button', { name: 'Download résumé text' }).isDisabled(), true);
     await page.reload();
-    await page.getByRole('button', { name: 'Portfolio & résumé' }).click();
+    await page.getByRole('link', { name: 'Portfolio & résumé' }).click();
     assert.equal(await page.getByRole('checkbox', { name: 'Include component-library' }).isChecked(), false);
-    await page.getByRole('button', { name: 'Career plan', exact: true }).click();
+    await page.getByRole('link', { name: 'Career plan', exact: true }).click();
     await page.getByLabel('Target role').selectOption('data-science');
     await page.getByLabel('GitHub username').fill('fixture-data');
     await page.getByRole('button', { name: 'Save career plan' }).click();
@@ -598,7 +597,7 @@ function registerTests() {
     await requirements(page).fill('Synthetic private draft');
     assert.equal(await active(page).innerText(), 'Synthetic private draft');
     await page.reload();
-    await page.getByRole('button', { name: 'Interview prep', exact: true }).click();
+    await page.getByRole('link', { name: 'Interview prep', exact: true }).click();
     assert.equal(await active(page).innerText(), 'Synthetic private draft');
     assert.equal(await notes(page).inputValue(), '');
     await showSources(page);
@@ -606,7 +605,7 @@ function registerTests() {
     await page.getByRole('dialog').getByRole('button', { name: 'Discard draft' }).click();
     assert.equal(await active(page).innerText(), 'SQL reporting');
     await page.reload();
-    await page.getByRole('button', { name: 'Interview prep', exact: true }).click();
+    await page.getByRole('link', { name: 'Interview prep', exact: true }).click();
     assert.equal(await active(page).innerText(), 'SQL reporting');
     assert.equal(await notes(page).inputValue(), '');
     assert.deepEqual(await page.evaluate(() => [localStorage.length, sessionStorage.length]), [0, 0]);
@@ -634,37 +633,37 @@ function registerTests() {
     const saved = () => page.evaluate(() => localStorage.getItem('skillbridge-theme'));
     const canvas = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
     assert.equal(await theme(), 'system');
-    assert.equal(await canvas(), 'rgb(229, 235, 229)');
+    assert.equal(await canvas(), 'rgb(236, 241, 239)');
     await toggle.click();
     assert.equal(await theme(), 'light');
     await toggle.click();
     assert.equal(await theme(), 'dark');
     assert.equal(await saved(), 'dark');
-    assert.equal(await canvas(), 'rgb(10, 19, 18)');
+    assert.equal(await canvas(), 'rgb(15, 27, 25)');
     await page.reload();
     assert.equal(await theme(), 'dark');
     assert.match(await toggle.innerText(), /Dark/);
     await toggle.click();
     assert.equal(await theme(), 'system');
     assert.equal(await saved(), null);
-    assert.equal(await canvas(), 'rgb(229, 235, 229)');
+    assert.equal(await canvas(), 'rgb(236, 241, 239)');
   }, { colorScheme: 'light' }, true);
 
   scenario('dark system preference switches the workspace palette', async page => {
-    assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(10, 19, 18)');
+    assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(15, 27, 25)');
     assert.equal(await page.evaluate(() => localStorage.length), 0);
   }, { colorScheme: 'dark' }, true);
 
-  scenario('direct root, legacy assets, narrow layout and slower motion', async page => {
+  scenario('direct root, legacy assets, narrow layout and reduced motion', async page => {
     assert.equal(await page.getByRole('link', { name: 'Back to Lab' }).getAttribute('href'), 'https://saake.dev/lab/');
     assert.equal((await page.goto(host.root)).status(), 200);
-    await page.getByRole('button', { name: 'Interview prep', exact: true }).click();
+    await page.getByRole('link', { name: 'Interview prep', exact: true }).click();
     assert.equal(await active(page).innerText(), 'SQL reporting');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-    const slow = await sourceTab(page).evaluate(node => getComputedStyle(node).transitionDuration);
+    const still = await sourceTab(page).evaluate(node => getComputedStyle(node).transitionDuration);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     const normal = await sourceTab(page).evaluate(node => getComputedStyle(node).transitionDuration);
-    assert.ok(parseFloat(slow) > parseFloat(normal));
+    assert.ok(parseFloat(still) < 0.01 && parseFloat(normal) > 0.1);
     await page.getByRole('link', { name: 'Rehearse', exact: true }).click();
     assert.equal(await page.locator('#rehearse-title').evaluate(node => document.activeElement === node), true);
     await loadSources(page, 'AnExtremelyLongSyntheticRequirement'.repeat(15), 'A synthetic excerpt');
