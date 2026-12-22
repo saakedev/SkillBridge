@@ -1,0 +1,87 @@
+/* Practice mode: one deep panel for the start, the question and the summary. */
+.session { padding: clamp(1.2rem, 3vw, 2.25rem) clamp(1.1rem, 3.4vw, 2.5rem) clamp(1rem, 2.4vw, 1.6rem); border-radius: var(--radius-l); background: var(--deep); color: var(--on-deep); --focus: var(--signal); }
+.session-start { display: grid; justify-items: start; gap: 1.2rem; }
+.session-start h2 { font-size: var(--text-3xl); font-weight: 800; letter-spacing: -.022em; }
+.session-note { max-inline-size: 62ch; color: var(--on-deep-muted); }
+.session-start h2 + .session-note { margin-block-start: .5rem; }
+.session-note:empty { display: none; }
+.session-choices { display: flex; flex-wrap: wrap; gap: 1.1rem 2.5rem; }
+.session-choice { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.session-choice legend { padding: 0; font-weight: 650; }
+.session-options { display: flex; flex-wrap: wrap; gap: .4rem; margin-block-start: .5rem; }
+.session-options label { position: relative; font-weight: 650; }
+.session-options input { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; opacity: 0; cursor: pointer; }
+.session-options span { display: grid; place-items: center; min-inline-size: 3.2rem; min-block-size: 44px; padding: .35rem 1rem; border: 1px solid var(--on-deep-rule); border-radius: var(--radius-m); transition: background-color var(--motion) ease; }
+.session-options label:hover span { background: var(--deep-2); }
+.session-options input:checked + span { border-color: var(--on-deep); background: var(--on-deep); color: var(--deep); }
+.session-options input:focus-visible + span { outline: 2px solid var(--signal); outline-offset: 2px; }
+.session-options input:disabled { cursor: default; }
+.session-options input:disabled + span { border-style: dashed; color: var(--on-deep-muted); background: transparent; }
+/* The one next thing to do. */
+.button.session-go, .button.session-go:hover:not(:disabled) { border-color: var(--signal); background: var(--signal); color: var(--signal-ink); }
+.button.session-go:hover:not(:disabled) { text-decoration: underline; text-underline-offset: .22em; }
+.button.session-button, .button.session-button:hover:not(:disabled) { min-inline-size: 9.5rem; border-color: var(--on-deep); background: var(--on-deep); color: var(--deep); }
+.button.session-quiet { border-color: var(--on-deep-rule); background: transparent; color: var(--on-deep); }
+.button.session-quiet:hover:not(:disabled) { border-color: var(--on-deep); background: var(--deep-2); }
+.button.session-quiet:disabled { color: var(--on-deep-muted); }
+.session-actions { display: flex; flex-wrap: wrap; gap: .6rem; }
+.session-bridge .bridge { max-inline-size: calc(var(--spans) * 14.5rem); margin-block-start: clamp(1.4rem, 3.5vw, 2.4rem); }
+.session-bridge .bridge-arch { block-size: clamp(2.8rem, 7vw, 5.5rem); }
+.session-bridge .bridge-span[data-next] .bridge-fill { fill: var(--on-deep); }
+
+.session-top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; color: var(--on-deep-muted); font-weight: 650; }
+.session-main { display: grid; align-content: center; gap: 1rem; min-block-size: min(24rem, 46vh); padding-block: 1.5rem .5rem; }
+.session-context { color: var(--on-deep-muted); overflow-wrap: anywhere; }
+.session-question { max-inline-size: 26em; font-size: clamp(1.45rem, 1.05rem + 1.8vw, 2.3rem); font-weight: 750; line-height: 1.22; letter-spacing: -.018em; }
+.session-context + .session-question { margin-block-start: -.6rem; }
+.timer { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .1rem 1.1rem; max-inline-size: 34rem; }
+.timer-digits { min-inline-size: 4.2ch; font-size: 2rem; font-weight: 750; line-height: 1; font-variant-numeric: tabular-nums; }
+.timer-line { block-size: .5rem; border-radius: 99px; background: var(--deep-2); box-shadow: inset 0 0 0 1px var(--on-deep-rule); overflow: hidden; }
+.timer-fill { display: block; inline-size: 0; block-size: 100%; background: var(--on-deep-muted); }
+.timer .session-note { grid-column: 1 / -1; margin-block-start: .4rem; font-size: var(--text-s); }
+#practice-record[data-recording="true"] .icon { color: var(--signal); }
+.playback:empty { display: none; }
+audio { display: block; inline-size: min(24rem, 100%); block-size: 44px; }
+
+.practice-after { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem 2.5rem; margin-block-start: 1.5rem; align-items: start; }
+.practice-rate { display: grid; justify-items: start; gap: 1.2rem; }
+.practice-reveals { display: grid; }
+.reveal { border-block-end: 1px solid var(--rule); }
+.reveal:first-child { border-block-start: 1px solid var(--rule); }
+.reveal > :not(summary) { margin-block-end: .9rem; }
+.reveal blockquote { padding-inline-start: .9rem; border-inline-start: 3px solid var(--brand); white-space: pre-wrap; overflow-wrap: anywhere; }
+.practice-keys { margin-block-start: 1.6rem; color: var(--muted); font-size: var(--text-s); }
+kbd { display: inline-block; min-inline-size: 1.5rem; padding: 0 .4rem; border: 1px solid var(--field-rule); border-radius: var(--radius-s); background: var(--paper); color: var(--ink); font: inherit; font-weight: 650; text-align: center; }
+
+.practice-history { margin-block-start: 1.75rem; }
+.practice-history > .help { max-inline-size: 56ch; margin-block-start: .3rem; }
+.practice-history-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1rem; }
+.practice-trend { margin-block: .1rem .6rem; }
+.session-list { padding: 0; list-style: none; }
+.session-list li { display: grid; grid-template-columns: 4.6rem minmax(0, 1fr) minmax(7.5rem, auto) minmax(10rem, auto); align-items: center; gap: .1rem 1.2rem; min-block-size: 48px; padding-block: .5rem; border-block-start: 1px solid var(--rule); }
+.session-list time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.session-what { font-weight: 650; overflow-wrap: anywhere; }
+.practice-results { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 0 3rem; align-items: start; }
+.practice-results section { margin-block-start: 1.75rem; }
+.practice-results .session-list li { grid-template-columns: 4.6rem minmax(0, 1fr); }
+.practice-results .session-list :is(.stones, .help) { grid-column: 2; }
+.result-list { padding: 0; list-style: none; margin-block-start: .5rem; }
+.result-list li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .8rem; padding-block: .9rem; border-block-start: 1px solid var(--rule); }
+.result-list .stone { margin-block-start: .2rem; }
+.result-question { font-weight: 650; line-height: 1.4; }
+.result-list audio { margin-block-start: .5rem; }
+
+/* While a session runs only the question matters. The heading stays for screen readers. */
+body[data-practising] :is(#prep-bar, #interview-nav, #sample) { display: none; }
+body[data-practising] .page-head { position: absolute; inline-size: 1px; block-size: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+@media (hover: none) { .practice-keys { display: none; } }
+@media (max-width: 44rem) {
+  .practice-after, .practice-results { grid-template-columns: minmax(0, 1fr); }
+  .practice-after .practice-rate > .button { inline-size: 100%; }
+  .practice-after .rating-field { inline-size: 100%; }
+  .session-main { min-block-size: 0; padding-block: 1.1rem .2rem; }
+  .session-actions .button { flex: 1 1 auto; min-inline-size: 0; }
+  .session-list li { grid-template-columns: 4.2rem minmax(0, 1fr); }
+  .session-list :is(.stones, .help) { grid-column: 2; }
+}

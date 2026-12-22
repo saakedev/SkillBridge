@@ -80,6 +80,15 @@
     return 'Interview prep: ' + plural(count, 'line') + ' from a job posting, ' + plural(answered, 'answer') + ' with notes';
   }
 
+  // One prep for each job, and the practice sessions. Answers are kept by question.
+  function describePreps({ preps, sessions }) {
+    const rows = Object.values(preps).flatMap(prep => Array.isArray(prep.rows) ? prep.rows : []);
+    const written = answer => isObject(answer) && [answer.notes, ...Object.values(isObject(answer.parts) ? answer.parts : {})].some(text => isText(text) && text.trim());
+    const answered = rows.flatMap(row => isObject(row?.answers) ? Object.values(row.answers) : []).filter(written).length;
+    return 'Interview prep: ' + [plural(Object.keys(preps).length, 'job'), plural(answered, 'answer') + ' with notes',
+      listLength(sessions) && plural(listLength(sessions), 'practice session')].filter(Boolean).join(', ');
+  }
+
   function describeResume(resume) {
     const name = isText(resume.basics?.name) ? label(resume.basics.name) : '';
     return 'Résumé: ' + [name, plural(listLength(resume.experience), 'role'), plural(listLength(resume.projects), 'project')]
@@ -93,6 +102,9 @@
     [careerKey, { name: 'career plan', json: true, valid: validCareer, describe: describeCareer }],
     ['skillbridge-interview-v1', { name: 'interview prep', json: true, describe: describeInterview,
       valid: versioned(draft => isText(draft.requirements) && isText(draft.resume)) }],
+    ['skillbridge-interview-v2', { name: 'interview prep', json: true, describe: describePreps,
+      valid: value => isObject(value) && value.version === 2 && optional(value.sessions, Array.isArray) &&
+        every(value.preps, prep => isObject(prep) && isText(prep.requirements) && isText(prep.resume)) }],
     ['skillbridge-resume-v1', { name: 'résumé', json: true, describe: describeResume,
       valid: versioned(resume => optional(resume.basics, isObject)) }],
     ['skillbridge-theme', { name: 'theme', valid: value => value === 'light' || value === 'dark',

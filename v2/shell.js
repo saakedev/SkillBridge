@@ -25,7 +25,7 @@ window.SkillBridgeShell = (() => {
       tabs: { '': 'edit', check: 'check', compare: 'compare', preview: 'preview' } },
     interview: { id: 'interview', title: 'Interview prep',
       description: 'Find a real example for each requirement, then practise telling the story.',
-      tabs: { '': 'workbench', job: 'sources', packet: 'packet' } },
+      tabs: { '': 'workbench', job: 'sources', practice: 'practice', packet: 'packet' } },
   };
   const currentTab = {};
   for (const [path, view] of Object.entries(views)) if (view.tabs) currentTab[path] = '';

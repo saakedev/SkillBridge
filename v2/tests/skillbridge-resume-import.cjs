@@ -43,7 +43,7 @@ scenario('a PDF résumé is read in the browser with the vendored pdf.js and app
   assert.ok(requested.some(url => url.endsWith('/vendor/pdfjs/pdf.worker.min.mjs')));
   assert.ok(requested.every(url => new URL(url).origin === new URL(host.root).origin));
   // The imported text is saved with the rest of the prep.
-  await until(page, () => localStorage.getItem('skillbridge-interview-v1')?.includes('operations team'));
+  await until(page, () => localStorage.getItem('skillbridge-interview-v2')?.includes('operations team'));
 });
 
 scenario('unsupported, broken and empty files explain what to do and leave the excerpts alone', async (page, host) => {

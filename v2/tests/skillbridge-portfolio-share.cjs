@@ -8,7 +8,7 @@ const { launch } = require('./skillbridge.cjs');
 
 const app = path.resolve(__dirname, '..');
 const mime = { html: 'text/html', js: 'text/javascript', css: 'text/css', woff2: 'font/woff2' };
-const csp = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+const csp = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src https://api.github.com; media-src blob:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 const legacy = '/lab/skillbridge/';
 const release = legacy + 'r-0123456789ab/';
 const account = 'fixture-share';
