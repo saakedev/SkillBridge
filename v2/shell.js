@@ -1,8 +1,8 @@
 'use strict';
 
 // The app shell: which view is on screen, its address, its heading, and short
-// messages. Each view has its own fragment route (#/plan, #/portfolio,
-// #/interview, #/interview/job, #/interview/packet) so it can be linked, reloaded
+// messages. Each view has its own fragment route (#/plan, #/jobs, #/jobs/<id>,
+// #/portfolio, #/interview, #/interview/job, #/interview/packet) so it can be linked, reloaded
 // and reached with back and forward. Fragments survive the legacy saake.dev 307
 // and need no server rewrites.
 window.SkillBridgeShell = (() => {
@@ -10,9 +10,14 @@ window.SkillBridgeShell = (() => {
 
   // path: first part of the route. id: the section it shows. tabs: second part of
   // the route -> the name the view gives that tab ('' is the default tab).
+  // item: what the second part looks like when it names one saved thing. The view
+  // gets that name as its tab, and the navigation goes to the default tab.
   const views = {
     plan: { id: 'career', title: 'Career plan',
       description: 'See what your target role asks for, what your public work already shows and what to build next.' },
+    jobs: { id: 'jobs', title: 'Jobs',
+      description: 'What you applied to, what comes next and how each posting compares with your skills.',
+      tabs: { '': 'list', add: 'add' }, item: /^[a-z]{10}$/ },
     portfolio: { id: 'showcase', title: 'Portfolio & résumé',
       description: 'Pick the projects that make your case, then share them as a link or a file.' },
     interview: { id: 'interview', title: 'Interview prep',
@@ -28,8 +33,8 @@ window.SkillBridgeShell = (() => {
     const match = /^#\/([a-z]+)(?:\/([a-z-]+))?\/?$/.exec(hash);
     if (!match || !Object.hasOwn(views, match[1])) return null;
     const [, path, tab = ''] = match;
-    const { tabs } = views[path];
-    if (tab && !(tabs && Object.hasOwn(tabs, tab))) return null;
+    const { tabs, item } = views[path];
+    if (tab && !(tabs && Object.hasOwn(tabs, tab)) && !item?.test(tab)) return null;
     return { path, tab: tabs ? tab : undefined };
   }
 
@@ -43,13 +48,13 @@ window.SkillBridgeShell = (() => {
     for (const link of document.querySelectorAll('[data-view]')) {
       if (link.dataset.view === path) link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
-      link.setAttribute('href', addressOf(link.dataset.view));
+      link.setAttribute('href', views[link.dataset.view].item ? addressOf(link.dataset.view, '') : addressOf(link.dataset.view));
     }
     document.body.dataset.view = path;
     byId('workspace-heading').textContent = view.title;
     byId('workspace-description').textContent = view.description;
     document.title = view.title + ' · SkillBridge';
-    const tab = view.tabs?.[currentTab[path]];
+    const tab = view.tabs?.[currentTab[path]] ?? currentTab[path];
     window.dispatchEvent(new CustomEvent('skillbridge:view', { detail: { path, tab, focus } }));
     if (focus && !view.tabs) byId('workspace-heading').focus({ preventScroll: true });
   }
