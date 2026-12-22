@@ -101,7 +101,7 @@
         onAction: () => store.setNext(id, { text: 'Follow up', date: store.addDays(store.today(), 7) }) });
     }
     if (status === 'interview' && !job.next) {
-      return shell.toast(message, { action: 'Set the date', onAction: () => openJob(id, 'next-text') });
+      return shell.toast(message, { action: 'Set the date', onAction: () => openJob(id, 'job-next-text') });
     }
     shell.toast(message, { action: 'Undo', onAction: () => store.restore([before]) });
   }
@@ -518,8 +518,8 @@
         make('span', { className: 'next-when', dataset: flag('dated', next.date) }, whenText(next)),
         make('div', 'next-what', make('strong', '', next.text), near && make('span', '', near))),
       make('div', 'actions',
-        button('Done', { icon: 'check', dataset: { focus: 'next-done' }, onClick: () => { finishStep(job.id); byId('next-title')?.focus({ preventScroll: true }); } }),
-        button('Change', { dataset: { focus: 'next-change' }, onClick: () => { nextForm(job, true); byId('next-text').focus(); } }),
+        button('Done', { icon: 'check', dataset: { focus: 'next-done' }, onClick: () => { finishStep(job.id); byId('job-next-title')?.focus({ preventScroll: true }); } }),
+        button('Change', { dataset: { focus: 'next-change' }, onClick: () => { nextForm(job, true); byId('job-next-text').focus(); } }),
         next.date && button('Add to calendar', { icon: 'calendar', onClick: () => saveCalendar(job) })));
   }
 
@@ -532,16 +532,16 @@
   function nextForm(job, changing = false) {
     editing.next = changing;
     const { next } = job;
-    const text = make('input', { type: 'text', id: 'next-text', value: next?.text ?? '', maxLength: limits.step, autocomplete: 'off' });
-    const date = make('input', { type: 'date', id: 'next-date', value: next?.date ?? '' });
-    const time = make('input', { type: 'time', id: 'next-time', value: next?.time ?? '' });
-    const error = make('p', { className: 'evidence-note', id: 'next-error', role: 'alert' });
+    const text = make('input', { type: 'text', id: 'job-next-text', value: next?.text ?? '', maxLength: limits.step, autocomplete: 'off' });
+    const date = make('input', { type: 'date', id: 'job-next-date', value: next?.date ?? '' });
+    const time = make('input', { type: 'time', id: 'job-next-time', value: next?.time ?? '' });
+    const error = make('p', { className: 'evidence-note', id: 'job-next-error', role: 'alert' });
     // A half-typed step must survive a redraw caused by another tab.
     for (const input of [text, date, time]) input.addEventListener('input', () => { editing.next = true; error.textContent = ''; });
     const form = make('form', { className: 'next-form', noValidate: true },
-      make('div', 'field', make('label', { htmlFor: 'next-text' }, 'What'), text),
-      make('div', 'field', make('label', { htmlFor: 'next-date' }, 'Day'), date),
-      make('div', 'field', make('label', { htmlFor: 'next-time' }, 'Time ', make('span', 'help', '(optional)')), time),
+      make('div', 'field', make('label', { htmlFor: 'job-next-text' }, 'What'), text),
+      make('div', 'field', make('label', { htmlFor: 'job-next-date' }, 'Day'), date),
+      make('div', 'field', make('label', { htmlFor: 'job-next-time' }, 'Time ', make('span', 'help', '(optional)')), time),
       make('div', 'actions', make('button', { type: 'submit', className: 'button primary' }, 'Set next step'),
         changing && button('Cancel', { className: 'button quiet', onClick: () => { editing.next = false; renderJob(); } })));
     form.addEventListener('submit', event => {
@@ -560,7 +560,7 @@
       [text.value, date.value] = [idea.text, idea.date];
       (idea.date ? form.querySelector('[type="submit"]') : date).focus();
     } }));
-    parts.next.replaceChildren(make('h2', { id: 'next-title', tabIndex: -1 }, next ? 'Change the next step' : 'What comes next?'),
+    parts.next.replaceChildren(make('h2', { id: 'job-next-title', tabIndex: -1 }, next ? 'Change the next step' : 'What comes next?'),
       make('div', { className: 'ideas', role: 'group', 'aria-label': 'Suggestions' }, ideas), form, error);
   }
 
@@ -583,11 +583,11 @@
 
   function fitSpan(skill) {
     const picture = svg('svg', { viewBox: '0 0 100 64', preserveAspectRatio: 'none', 'aria-hidden': 'true' });
-    picture.append(svg('path', { d: spanSolid, class: 'span-body' }), svg('path', { d: spanLines, class: 'span-lines', 'vector-effect': 'non-scaling-stroke' }));
+    picture.append(svg('path', { d: spanSolid, class: 'fit-span-body' }), svg('path', { d: spanLines, class: 'fit-span-lines', 'vector-effect': 'non-scaling-stroke' }));
     const [repo] = skill.repos;
     // Without a plan or public work there is nothing to compare with.
     const text = plan.state.profile && { done: 'Done in your plan', plan: repo ? 'In your plan, seen in ' + repo : 'In your plan', repo: 'Seen in ' + repo, gap: 'Not covered' }[skill.state];
-    return make('li', { className: 'span', dataset: { state: skill.state, ...flag('seen', repo) } }, picture,
+    return make('li', { className: 'fit-span', dataset: { state: skill.state, ...flag('seen', repo) } }, picture,
       make('strong', '', skill.name), text && make('span', '', text));
   }
 

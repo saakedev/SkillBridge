@@ -99,7 +99,7 @@ scenario('a pasted posting fills the form, marks guesses and keeps what was type
   await page.locator('#job-company').fill('Harrow & Pike Ltd');
   assert.equal(await guess.isVisible(), false);
   // A skill that was read wrongly can be turned off.
-  await page.getByLabel('Docker').uncheck();
+  await page.getByLabel('Docker', { exact: true }).uncheck();
   await page.locator('#job-url').fill('http://example.com/job');
   await page.getByRole('button', { name: 'Save job' }).click();
   await page.getByText('Use a full web address that starts with https://.').waitFor();
@@ -111,7 +111,7 @@ scenario('a pasted posting fills the form, marks guesses and keeps what was type
   await page.locator('.fit').waitFor();
   const [stored] = await saved(page);
   assert.deepEqual([stored.title, stored.company, stored.status, stored.log, stored.notSkills], ['Backend developer', 'Harrow & Pike Ltd', 'applied', [{ at: day(-3), status: 'applied' }], ['docker']]);
-  assert.deepEqual(await page.locator('.span strong').allInnerTexts(), ['Python', 'SQL']);
+  assert.deepEqual(await page.locator('.fit-span strong').allInnerTexts(), ['Python', 'SQL']);
   await page.getByText('Also named: Kafka. SkillBridge has no guide for this.').waitFor();
 });
 
@@ -176,7 +176,7 @@ scenario('a job moves with the keyboard, stays in sight and can be put back', as
   assert.deepEqual([moved.status, moved.log.length], ['interview', 2]);
   // An interview without a date asks for one.
   await page.getByRole('button', { name: 'Set the date' }).click();
-  assert.equal(await page.evaluate(() => document.activeElement.id), 'next-text');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'job-next-text');
   await page.goBack();
   await page.getByRole('button', { name: /^Open/ }).click();
   await page.getByLabel('Stage of Role 2 at Company 2').selectOption('closed:silent');
@@ -212,7 +212,7 @@ scenario('sixty jobs can be searched, filtered and sorted', async (page, host) =
 scenario('a job page keeps the next step, notes, details and history', async (page, host) => {
   await openWith(page, host, [job(1, { status: 'applied', log: [{ at: day(-9), status: 'saved' }, { at: day(-5), status: 'applied' }] })], { route: '#/jobs/' + letters(1) });
   await page.getByRole('button', { name: 'Follow up' }).click();
-  assert.equal(await page.locator('#next-date').inputValue(), day(7));
+  assert.equal(await page.locator('#job-next-date').inputValue(), day(7));
   await page.getByRole('button', { name: 'Set next step' }).click();
   assert.match(await page.locator('.job-next').innerText(), /Follow up/);
   await page.locator('.job-next').getByRole('button', { name: 'Change' }).click();
