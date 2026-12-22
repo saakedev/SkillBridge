@@ -11,10 +11,10 @@ scenario('each workspace view has its own URL and back/forward move between them
   assert.equal(await heading(page).innerText(), 'Career plan');
   assert.equal(await hash(page), '');
 
-  await workspace(page, 'Portfolio & résumé').click();
+  await workspace(page, 'Portfolio').click();
   assert.equal(await hash(page), '#/portfolio');
-  assert.equal(await heading(page).innerText(), 'Portfolio & résumé');
-  assert.equal(await page.title(), 'Portfolio & résumé · SkillBridge');
+  assert.equal(await heading(page).innerText(), 'Portfolio');
+  assert.equal(await page.title(), 'Portfolio · SkillBridge');
 
   await workspace(page, 'Interview prep').click();
   assert.equal(await hash(page), '#/interview');
@@ -34,14 +34,14 @@ scenario('each workspace view has its own URL and back/forward move between them
   await page.goBack();
   await until(page, () => location.hash === '#/portfolio');
   await page.locator('#showcase').waitFor();
-  assert.equal(await heading(page).innerText(), 'Portfolio & résumé');
-  assert.equal(await workspace(page, 'Portfolio & résumé').getAttribute('aria-current'), 'page');
+  assert.equal(await heading(page).innerText(), 'Portfolio');
+  assert.equal(await workspace(page, 'Portfolio').getAttribute('aria-current'), 'page');
   await page.goBack();
   await page.locator('#career').waitFor();
   assert.equal(await heading(page).innerText(), 'Career plan');
   await page.goForward();
   await page.locator('#showcase').waitFor();
-  assert.equal(await heading(page).innerText(), 'Portfolio & résumé');
+  assert.equal(await heading(page).innerText(), 'Portfolio');
 });
 
 scenario('a shared view URL opens that view directly and survives reload', async (page, host) => {
@@ -56,7 +56,7 @@ scenario('a shared view URL opens that view directly and survives reload', async
 
   await page.goto(host.url + '#/portfolio');
   await page.locator('#showcase').waitFor();
-  assert.equal(await heading(page).innerText(), 'Portfolio & résumé');
+  assert.equal(await heading(page).innerText(), 'Portfolio');
 
   // Typing a route into the address bar switches view without a reload.
   await page.evaluate(() => { location.hash = '#/plan'; });
