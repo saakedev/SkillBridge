@@ -22,11 +22,17 @@ async function savePlan(page, role, goal) {
   await page.locator('#plan-goal', { hasText: goal }).waitFor();
 }
 
+async function complete(page, name) {
+  const toggle = page.getByRole('heading', { name, exact: true }).getByRole('button', { expanded: false });
+  if (await toggle.count()) await toggle.click();
+  await page.getByRole('button', { name: 'Mark ' + name + ' complete' }).click();
+}
+
 scenario('a restored backup replaces the plan and prep in tabs that are already open', async (page, host) => {
   await page.goto(host.url);
   await addModule(page, host, 'backup.js');
   await savePlan(page, 'frontend', 'Goal from the backup');
-  await page.locator('#milestones').getByLabel('Mark React milestone complete').check();
+  await complete(page, 'React');
   await until(page, () => /1 of 5/.test(document.getElementById('plan-progress').textContent));
   await page.evaluate(() => localStorage.setItem('skillbridge-interview-v1',
     JSON.stringify({ version: 1, requirements: 'From the backup', resume: 'Built it', rows: [], archive: [], active: 0 })));
@@ -51,7 +57,8 @@ scenario('a restored backup replaces the plan and prep in tabs that are already 
   assert.notEqual(await page.evaluate(key => localStorage.getItem(key), generationKey), before);
 
   // The other tab goes on saving into the restored plan.
-  await other.locator('#milestones').getByLabel('Mark CSS milestone complete').check();
+  await complete(other, 'CSS');
+  await other.locator('#plan-progress', { hasText: /2 of 5/ }).waitFor();
   await page.reload();
   await until(page, () => /2 of 5/.test(document.getElementById('plan-progress').textContent));
   assert.match(await page.locator('#plan-goal').innerText(), /Goal from the backup/);

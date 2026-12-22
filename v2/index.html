@@ -27,10 +27,15 @@
   <link rel="stylesheet" href="./interview.css">
   <script src="./dom.js" defer></script>
   <script src="./career-data.js" defer></script>
+  <script src="./skill-guides.js" defer></script>
+  <script src="./schedule.js" defer></script>
   <script src="./store.js" defer></script>
+  <script src="./plan-model.js" defer></script>
   <script src="./shell.js" defer></script>
   <script src="./bridge.js" defer></script>
   <script src="./exports.js" defer></script>
+  <script src="./plan-setup.js" defer></script>
+  <script src="./plan-evidence.js" defer></script>
   <script src="./plan.js" defer></script>
   <script src="./portfolio.js" defer></script>
   <script src="./interview.js" defer></script>
@@ -89,92 +94,141 @@
   </header>
   <main id="main" class="content" tabindex="-1">
     <div id="career" hidden>
-      <div class="career-onboarding" id="career-onboarding">
-      <section class="panel career-panel career-setup" aria-labelledby="setup-title">
-        <h2 id="setup-title">Set your direction</h2>
-        <p class="setup-intro">Choose a target role and how much time you have. Add a GitHub username to see which skills your public projects support.</p>
-        <form id="career-form">
+      <p class="plan-message" id="storage-status" role="status"></p>
+
+      <form class="setup" id="career-form" aria-labelledby="setup-title">
+        <section class="bridge-panel setup-stage" aria-labelledby="setup-title">
+          <div class="setup-ask">
+            <h2 id="setup-title" tabindex="-1">Which job are you working towards?</h2>
+            <label for="target-role">Target role</label>
+            <select id="target-role" required aria-describedby="preview-text"></select>
+            <p id="preview-text"></p>
+            <button type="button" class="text-button" id="toggle-roles" aria-expanded="true" aria-controls="role-list">Compare all roles</button>
+          </div>
+          <div class="setup-preview">
+            <div id="preview-bridge"></div>
+            <p class="preview-skills" id="preview-skills" aria-hidden="true"></p>
+            <p class="preview-dates" id="preview-dates" role="status"></p>
+          </div>
+        </section>
+        <div class="panel role-list" id="role-list"></div>
+        <div class="panel custom-setup" id="custom-setup" hidden>
+          <label>Name of the role
+            <input id="custom-title" type="text" maxlength="60" autocomplete="off" placeholder="Support engineer">
+          </label>
+          <div id="custom-skills"></div>
+          <p class="field-error" id="custom-error" role="alert"></p>
+        </div>
+        <div class="panel setup-details" id="setup-details">
           <div class="career-fields">
-            <label>Target role
-              <select id="target-role" required>
-                <option value="">Choose a role</option>
-                <option value="frontend">Frontend</option>
-                <option value="backend">Backend</option>
-                <option value="fullstack">Full stack</option>
-                <option value="data-science">Data science</option>
-                <option value="mobile">Mobile</option>
-                <option value="devops">DevOps / cloud</option>
-                <option value="ml-engineer">Machine learning engineer</option>
-                <option value="android">Android</option>
-                <option value="ios">iOS</option>
-                <option value="java">Java backend</option>
-                <option value="dotnet">.NET backend</option>
-                <option value="data-engineer">Data engineering</option>
-                <option value="qa">Test automation / QA</option>
-                <option value="security">Application security</option>
-              </select>
-            </label>
             <label>Hours per week
-              <input id="weekly-hours" type="number" min="1" max="40" value="5" required>
+              <input id="weekly-hours" type="number" inputmode="numeric" min="1" max="40" value="5" required>
             </label>
-            <label>GitHub username <span class="help">(optional)</span>
+            <label>Start date
+              <input id="plan-start" type="date" min="2020-01-01" max="2099-12-31">
+            </label>
+            <div>
+              <label for="github-user">GitHub username <span class="help">(optional)</span></label>
               <input id="github-user" type="text" maxlength="39" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="github-help">
-            </label>
+              <p class="help" id="github-help">To see which skills your public projects already show. Saving sends nothing to GitHub.</p>
+            </div>
             <label>Career goal <span class="help">(optional)</span>
               <input id="career-goal" type="text" maxlength="160" placeholder="Apply for an internship" autocomplete="off">
             </label>
           </div>
-          <p class="help" id="github-help">A refresh sends your username to GitHub. Your goal and progress stay in this browser.</p>
           <div class="career-actions">
             <button type="submit" class="button primary">Save career plan</button>
-            <button type="button" class="button" id="refresh-evidence" hidden disabled>Refresh GitHub evidence</button>
-            <button type="button" class="text-button" id="clear-career" hidden>Clear saved career data</button>
+            <button type="button" class="button quiet" id="cancel-edit" hidden>Cancel</button>
           </div>
-        </form>
-        <p class="help" id="storage-status" role="status"></p>
-        <p class="help" id="github-status" role="status"></p>
-      </section>
-      <aside class="career-example" id="career-example" aria-labelledby="example-title">
-        <h2 id="example-title">Explore a frontend example</h2>
-        <p>See how public projects from MDN show up as evidence in a frontend plan.</p>
-        <ul>
-          <li><a href="https://github.com/mdn/learning-area" target="_blank" rel="noopener noreferrer">mdn/learning-area</a><span>HTML</span></li>
-          <li><a href="https://github.com/mdn/dom-examples" target="_blank" rel="noopener noreferrer">mdn/dom-examples</a><span>JavaScript</span></li>
-        </ul>
+        </div>
+      </form>
+      <section class="setup-foot" id="career-example" aria-labelledby="example-title">
+        <div>
+          <h2 id="example-title">See a plan with real projects first</h2>
+          <p>The example fetches MDN’s public repositories from GitHub and shows them as evidence in a frontend plan.</p>
+        </div>
         <button type="button" class="button" id="open-example">Explore the frontend example</button>
-      </aside>
+      </section>
+      <div class="setup-foot" id="clear-row" hidden>
+        <p>Start over? This removes your plans, their progress and the saved GitHub evidence.</p>
+        <button type="button" class="button danger" id="clear-career">Clear saved career data</button>
       </div>
-      <div id="career-results" hidden>
-        <section class="bridge-panel" aria-labelledby="bridge-title">
-          <h2 id="bridge-title"></h2>
-          <p id="bridge-summary"></p>
+
+      <div id="career-results" class="plan" hidden>
+        <div class="plan-line">
+          <ul class="plan-facts" id="plan-facts" aria-label="Plan settings"></ul>
+          <button type="button" class="button quiet" id="edit-plan"><svg class="icon" aria-hidden="true"><use href="#i-edit"/></svg>Edit plan</button>
+        </div>
+        <section class="bridge-panel plan-bridge" aria-labelledby="bridge-title">
+          <h2 id="bridge-title" tabindex="-1"></h2>
+          <p id="bridge-summary"><span id="plan-progress"></span> <span id="plan-finish"></span></p>
           <div id="bridge"></div>
-        </section>
-        <div class="career-columns">
-        <section class="panel career-panel" aria-labelledby="coverage-title">
-          <h2 id="coverage-title" tabindex="-1">Skill gaps</h2>
-          <p class="help" id="coverage-summary"></p>
-          <div id="proof-actions" hidden>
-            <div class="career-actions">
-              <button type="button" class="button" id="check-proof" aria-describedby="proof-help">Check proof in repositories</button>
+          <div class="bridge-foot">
+            <div class="bridge-next">
+              <h3 id="next-title"></h3>
+              <p id="next-text"></p>
+              <div class="actions" id="next-actions"></div>
             </div>
-            <p class="help" id="proof-help">Proof checks read the README, top-level files and languages of up to five of your public repositories (up to 15 GitHub requests; GitHub allows 60 an hour without sign-in) and compare them with each milestone's "done when" criterion.</p>
+            <div class="bridge-week" id="bridge-week">
+              <h3 id="week-title"></h3>
+              <p id="week-range"></p>
+              <ul id="week-list"></ul>
+            </div>
           </div>
-          <p class="help" id="proof-status" role="status"></p>
-          <ul class="career-list" id="skill-coverage"></ul>
         </section>
-        <section class="panel career-panel" aria-labelledby="milestone-title">
-          <h2 id="milestone-title">Learning milestones</h2>
-          <p id="plan-goal" class="help"></p>
-          <p id="plan-progress" class="help" role="status"></p>
-          <progress class="meter" id="progress-meter" aria-label="Milestone completion"></progress>
-          <ol class="career-list" id="milestones"></ol>
-          <div class="career-actions">
-            <button type="button" class="button" id="plan-download">Download plan text</button>
-            <button type="button" class="button" id="plan-print">Print / save plan PDF</button>
-          </div>
-          <p class="help" id="plan-export-status" role="status"></p>
-        </section>
+
+        <div class="plan-columns">
+          <section class="panel evidence-panel" id="evidence-panel" aria-labelledby="coverage-title">
+            <h2 id="coverage-title" tabindex="-1">Your public work</h2>
+            <div id="github-status" role="status">
+              <p id="github-text"></p>
+              <p class="notice" id="github-problem" data-tone="warn" hidden></p>
+            </div>
+            <form id="evidence-user" class="evidence-user" hidden>
+              <label for="evidence-name">Username on GitHub</label>
+              <input id="evidence-name" type="text" maxlength="39" required autocomplete="off" autocapitalize="off" spellcheck="false">
+              <button type="submit" class="button primary" id="evidence-add">Check on GitHub</button>
+            </form>
+            <div class="evidence-loading" id="evidence-loading" aria-hidden="true" hidden><span></span><span></span><span></span></div>
+            <ul class="coverage-list" id="skill-coverage"></ul>
+            <p id="coverage-missing"></p>
+            <p class="help" id="coverage-summary"></p>
+            <div class="actions" id="evidence-actions">
+              <button type="button" class="button" id="refresh-evidence"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg><span id="refresh-label">Refresh GitHub evidence</span></button>
+            </div>
+            <div class="proof-actions" id="proof-actions" hidden>
+              <h3>Look for proof</h3>
+              <p id="proof-status" role="status"></p>
+              <button type="button" class="button" id="check-proof" aria-describedby="proof-help">Check proof in repositories</button>
+              <p class="help" id="proof-help">Compares README text, file names and languages of up to five repositories with what each milestone asks you to prove. Uses up to 15 of the 60 requests GitHub allows an hour.</p>
+            </div>
+          </section>
+
+          <section class="panel milestone-panel" id="milestone-panel" aria-labelledby="milestone-title">
+            <div class="panel-header">
+              <h2 id="milestone-title">Milestones</h2>
+              <div class="actions">
+                <button type="button" class="button quiet" id="arrange">Edit list</button>
+                <button type="button" class="button quiet" id="add-skill"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Add a skill</button>
+              </div>
+            </div>
+            <ol class="milestones" id="milestones"></ol>
+            <details class="built" id="built" hidden>
+              <summary id="built-summary"></summary>
+              <ol class="milestones" id="milestones-built"></ol>
+            </details>
+            <datalist id="proof-options"></datalist>
+          </section>
+
+          <section class="panel take-panel" aria-labelledby="take-title">
+            <h2 id="take-title">Take it with you</h2>
+            <ul class="take-list">
+              <li><button type="button" class="take" id="plan-calendar"><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg>Add to calendar</button></li>
+              <li><button type="button" class="take" id="plan-print"><svg class="icon" aria-hidden="true"><use href="#i-print"/></svg>Print / save plan PDF</button></li>
+              <li><button type="button" class="take" id="plan-download"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Download plan text</button></li>
+            </ul>
+            <p class="help" id="plan-export-status" role="status"></p>
+          </section>
         </div>
       </div>
     </div>
@@ -372,6 +426,17 @@
       <button type="button" class="button" id="cancel-discard" autofocus>Keep draft</button>
       <button type="button" class="button primary" id="confirm-discard">Discard draft</button>
     </div>
+  </dialog>
+  <dialog id="add-skill-dialog" class="skill-dialog" aria-labelledby="add-skill-title">
+    <form method="dialog">
+      <h2 id="add-skill-title">Add skills to this plan</h2>
+      <p id="add-skill-text"></p>
+      <div id="add-skill-options"></div>
+      <div class="dialog-actions">
+        <button type="submit" class="button" value="cancel" formnovalidate>Cancel</button>
+        <button type="submit" class="button primary" id="add-skill-confirm" value="add" disabled>Add to plan</button>
+      </div>
+    </form>
   </dialog>
   <dialog id="clear-career-dialog" aria-labelledby="clear-career-title">
     <h2 id="clear-career-title">Clear saved career data?</h2>
