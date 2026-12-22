@@ -67,6 +67,8 @@ GitHub Actions (`.github/workflows/ci.yml`) runs every suite in Chrome and build
 | `skillbridge-routing.cjs` | Per-view URLs and back/forward |
 | `skillbridge-interview-storage.cjs` | Saving and erasing interview drafts, and warnings when the browser can't save |
 | `skillbridge-resume-import.cjs`, `resume-import.unit.cjs` | Reading PDF and Word résumés in the browser |
+| `interview-bank.unit.cjs` | Interview question bank, question choice, practice sessions and answer checks |
+| `posting-match.unit.cjs` | Skills, other tools, closest role and basic facts read from a job posting |
 | `skillbridge-proof-checks.cjs`, `proof-checks.unit.cjs` | Checking proof criteria against public repositories |
 | `career-data.unit.cjs` | Role and skill catalogue consistency |
 | `contrast.cjs` | Colour token contrast in light and dark themes |
