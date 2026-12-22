@@ -13,8 +13,8 @@ window.SkillBridgeShell = (() => {
   const views = {
     plan: { id: 'career', title: 'Career plan',
       description: 'See what your target role asks for, what your public work already shows and what to build next.' },
-    portfolio: { id: 'showcase', title: 'Portfolio & résumé',
-      description: 'Pick the projects that make your case, then share them as a link or a file.' },
+    portfolio: { id: 'showcase', title: 'Portfolio',
+      description: 'Choose the projects that make your case, say what you did in each one, and share them as one page.' },
     interview: { id: 'interview', title: 'Interview prep',
       description: 'Find a real example for each requirement, then practise telling the story.',
       tabs: { '': 'workbench', job: 'sources', packet: 'packet' } },
