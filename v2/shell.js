@@ -2,7 +2,7 @@
 
 // The app shell: which view is on screen, its address, its heading, and short
 // messages. Each view has its own fragment route (#/plan, #/portfolio,
-// #/interview, #/interview/job, #/interview/packet) so it can be linked, reloaded
+// #/resume, #/interview, #/interview/job ...) so it can be linked, reloaded
 // and reached with back and forward. Fragments survive the legacy saake.dev 307
 // and need no server rewrites.
 window.SkillBridgeShell = (() => {
@@ -15,6 +15,9 @@ window.SkillBridgeShell = (() => {
       description: 'See what your target role asks for, what your public work already shows and what to build next.' },
     portfolio: { id: 'showcase', title: 'Portfolio & résumé',
       description: 'Pick the projects that make your case, then share them as a link or a file.' },
+    resume: { id: 'resume-view', title: 'Résumé',
+      description: 'Write it once, see the page as it prints, then send it as a PDF or a Word file.',
+      tabs: { '': 'edit', check: 'check', compare: 'compare', preview: 'preview' } },
     interview: { id: 'interview', title: 'Interview prep',
       description: 'Find a real example for each requirement, then practise telling the story.',
       tabs: { '': 'workbench', job: 'sources', packet: 'packet' } },
