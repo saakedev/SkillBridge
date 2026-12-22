@@ -53,6 +53,10 @@ const plan = {
   order: { 'frontend:ada': ['typescript', 'javascript'] },
 };
 const interview = { version: 1, requirements: 'SQL\n\nTesting', resume: 'Built it', rows: [{ key: 'sql', notes: 'Story' }, { key: 'testing', notes: ' ' }], archive: [], active: 0 };
+const preps = { version: 2, active: 'prep-a', preps: {
+  'prep-a': { id: 'prep-a', requirements: 'SQL', resume: 'Built it', rows: [{ key: 'sql', answers: { 'practice-did-this': { notes: 'Story' }, 'sql-last-seat': { mode: 'star', parts: { action: 'I locked the row' } }, 'own-built-less': { rating: 'shaky' } } }] },
+  'prep-b': { id: 'prep-b', requirements: '', resume: '' },
+}, sessions: [{ at: '2026-12-22T06:00:00.000Z', items: [] }] };
 const resume = { version: 1, basics: { name: 'Ada\u202e Lovelace' }, experience: [{}, {}], projects: [{}] };
 const careerState = 'skillbridge-career-v2:';
 const generationKey = careerState + 'generation';
@@ -107,6 +111,18 @@ test('inspect describes a backup in plain words', () => {
     'Also saved: practice log',
   ]);
   assert.deepEqual(plain(backup.inspect(fileOf({ 'skillbridge-career-v2': '{"profile":null}' })).summary), ['Career plan: not started']);
+});
+
+test('interview preps, one for each job, are counted and checked', () => {
+  const { backup } = load({ 'skillbridge-interview-v2': JSON.stringify(preps) });
+  const text = JSON.stringify(backup.collect());
+  assert.deepEqual(plain(backup.inspect(text).summary), ['Interview prep: 2 jobs, 2 answers with notes, 1 practice session']);
+  const damaged = [{ version: 2 }, { version: 2, preps: [] }, { version: 2, preps: { a: { requirements: 'SQL' } } }, { version: 2, preps: {}, sessions: 'x' }, { version: 1, preps: {} }];
+  for (const value of damaged) {
+    const result = backup.inspect(fileOf({ 'skillbridge-interview-v2': JSON.stringify(value) }));
+    assert.equal(result.error, 'The interview prep in this backup is damaged.');
+  }
+  assert.equal(backup.inspect(fileOf({ 'skillbridge-interview-v2': '{"version":2,"preps":{}}' })).summary[0], 'Interview prep: 0 jobs, 0 answers with notes');
 });
 
 test('inspect refuses files that are not a sound backup', () => {
