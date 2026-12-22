@@ -263,8 +263,9 @@ window.SkillBridgeStore = (() => {
     // from storage. A save in this tab does not notify: the caller re-renders.
     subscribe: listener => { listeners.add(listener); },
     onMessage: listener => { messageListeners.add(listener); },
-    // Tells every view to re-render after a change made in this tab.
-    changed: () => notify({ cleared: false, userChanged: false, profileChanged: false }),
+    // Tells every view to re-render after a change made in this tab. Pass
+    // { userChanged, profileChanged } when the plan itself was edited outside its form.
+    changed: change => notify({ cleared: false, userChanged: false, profileChanged: false, ...change }),
     sync, save, reset, roleOf, planKey, evidenceState, snapshot, snapshotNote, proofState,
     skillSignal, assessment, rankedRepos, selectedProjects,
   };
