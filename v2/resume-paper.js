@@ -44,7 +44,7 @@ window.SkillBridgeResumePaper = (() => {
     const pieces = [];
     if (name || headline || contact.length) {
       pieces.push({ group: -1, key: 'basics', edit: 'basics', node: make('header', 'cv-head',
-        name && make('h2', 'cv-name', name),
+        name && make('h2', { className: 'cv-name', dataset: name.length > 26 ? { long: '' } : {} }, name),
         headline && make('p', 'cv-headline', headline),
         contact.length > 0 && make('ul', 'cv-contact', contact.map(({ text, url }) => make('li', '', anchor(text, url))))) });
     }
@@ -61,9 +61,13 @@ window.SkillBridgeResumePaper = (() => {
       addBullets(bullets);
       for (const { id, title, dates, url, detail, bullets: lines } of entries) {
         const details = { entry: id, edit: key + ':' + id };
-        const aside = dates || (url && anchor(shortAddress(url), url));
+        const address = shortAddress(url);
+        // A long address would squeeze the title, so it gets a line of its own.
+        const below = url && (dates || address.length > 44);
+        const aside = dates || (url && !below && anchor(address, url));
         // Title, detail, dates: the order in which other programs read the PDF.
         add(make('div', 'cv-entry-head', make('div', 'cv-lead', make('h4', 'cv-title', anchor(title, url)), detail && make('p', 'cv-detail', detail)),
+          below && make('p', 'cv-address', anchor(address, url)),
           aside && make('p', 'cv-aside', aside)), { ...details, keep: lines.length > 0 });
         addBullets(lines, details);
       }

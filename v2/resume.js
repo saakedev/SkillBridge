@@ -379,36 +379,53 @@
   const maxLines = target => target.startsWith('extras') ? resume.limits.extraItems : resume.limits.bullets;
   const linePath = (target, index) => target + '.' + (target.startsWith('extras') ? 'items' : 'bullets') + '.' + index;
 
+  // The line last worked on. Its tools sit above the list, where they stay put:
+  // tools that came and went with each line would move the buttons below.
+  let line = null;
+
   function lineList(target, legend, placeholder) {
     const rows = make('ul', 'resume-lines');
+    const tool = (glyph, action) => make('button', { type: 'button', className: 'icon-button', dataset: { lineAction: action } }, icon(glyph));
     const group = make('div', { className: 'resume-field', role: 'group', 'aria-labelledby': idOf(target) + '-lines', dataset: { lines: target } },
-      make('div', { className: 'resume-legend', id: idOf(target) + '-lines' }, legend), rows,
-      make('p', 'help', 'Enter starts the next line. Alt with the up or down arrow moves a line.'));
+      make('div', 'resume-legend', make('span', { id: idOf(target) + '-lines' }, legend), tool('up', 'up'), tool('down', 'down'), tool('close', 'remove')), rows,
+      make('p', 'help', 'Enter starts the next line.', make('span', 'resume-keys', ' Alt with the up or down arrow moves a line.')));
     if (!linesAt(target).length) linesAt(target).push('');
-    fillLines(target, rows, placeholder);
+    if (line?.target !== target) line = null;
+    fillLines(target, group, placeholder);
     return group;
   }
 
-  function fillLines(target, rows, placeholder = rows.dataset.placeholder) {
-    rows.dataset.placeholder = placeholder;
-    const lines = linesAt(target);
-    rows.replaceChildren(...lines.map((text, index) => {
-      const name = 'Line ' + (index + 1);
-      const input = make('textarea', { value: text, rows: 1, maxLength: resume.limits.bullet, 'aria-label': name, dir: 'auto',
-        placeholder: index ? '' : placeholder, dataset: { path: linePath(target, index) } });
-      const tool = (glyph, label, action, disabled) => make('button', { type: 'button', className: 'icon-button', 'aria-label': label, title: label, disabled,
-        dataset: { key: action + ' ' + linePath(target, index), lineAction: action } }, icon(glyph));
-      return make('li', '', input, make('span', 'resume-line-tools',
-        tool('up', 'Move ' + name.toLowerCase() + ' up', 'up', index === 0),
-        tool('down', 'Move ' + name.toLowerCase() + ' down', 'down', index === lines.length - 1),
-        tool('close', 'Remove ' + name.toLowerCase(), 'remove', lines.length === 1 && !text)));
-    }));
+  function fillLines(target, group, placeholder = group.dataset.placeholder) {
+    group.dataset.placeholder = placeholder;
+    const rows = group.querySelector('.resume-lines');
+    rows.replaceChildren(...linesAt(target).map((text, index) => make('li', '',
+      make('textarea', { value: text, rows: 1, maxLength: resume.limits.bullet, 'aria-label': 'Line ' + (index + 1), dir: 'auto',
+        placeholder: index ? '' : placeholder, dataset: { path: linePath(target, index) } }))));
     rows.querySelectorAll('textarea').forEach(grow);
+    setLineTools(group, target);
+  }
+
+  function setLineTools(group, target) {
+    const lines = linesAt(target);
+    const { index } = line ?? {};
+    const name = index === undefined ? 'line' : 'line ' + (index + 1);
+    const tools = {
+      up: ['Move ' + name + ' up', index > 0], down: ['Move ' + name + ' down', index < lines.length - 1],
+      remove: ['Remove ' + name, index !== undefined && (lines.length > 1 || lines[0] !== '')],
+    };
+    for (const node of group.querySelectorAll('[data-line-action]')) {
+      const [label, on] = tools[node.dataset.lineAction];
+      node.setAttribute('aria-label', label);
+      node.title = label;
+      node.disabled = !on;
+    }
+    group.querySelectorAll('.resume-lines li').forEach((row, at) => row.toggleAttribute('data-current', at === index));
   }
 
   function setLines(target, lines, index, caret = 0) {
     linesAt(target).splice(0, Infinity, ...lines);
-    fillLines(target, list.querySelector('[data-lines="' + target + '"] .resume-lines'));
+    line = { target, index };
+    fillLines(target, list.querySelector('[data-lines="' + target + '"]'));
     changed();
     const input = list.querySelector('[data-path="' + linePath(target, index) + '"]');
     input?.focus();
@@ -530,7 +547,8 @@
       currentBox(target), lineList(target, 'What you did', 'Built, ran or fixed something, and what changed'),
     ],
     projects: target => [
-      itemAt(target).repo && make('p', 'resume-from', 'Name, link and technologies came from GitHub. What it does and what you did is yours to write.'),
+      itemAt(target).repo && !written(itemAt(target).bullets) &&
+        make('p', 'resume-from', 'Name, link and technologies came from GitHub. What the project does and what you did are yours to write.'),
       field(target + '.name', 'Project name'), field(target + '.url', 'Link', { max: 500, url: 'web', inputMode: 'url', spellcheck: false, optional: true }),
       field(target + '.tech', 'Technologies', { max: 300, placeholder: 'TypeScript, React' }), lineList(target, 'What you did', 'What it does and who it is for'),
     ],
@@ -1043,7 +1061,7 @@
     if (view.dataset.stage === 'start') return;
     const found = findings();
     const badge = byId('resume-check-count');
-    badge.hidden = !found.length;
+    badge.hidden = !found.length || byId('resume-print').disabled;
     badge.textContent = found.length;
     if (tab !== 'check') return;
     byId('resume-checks-lead').textContent = found.length
@@ -1152,10 +1170,16 @@
     grow(input);
     const entry = input.closest('.resume-entry');
     fillRow(entry.querySelector('.resume-row'), entry.dataset.entry);
-    const { lineAction } = input.closest('li')?.querySelector('[data-line-action="remove"]')?.dataset ?? {};
-    if (lineAction) input.closest('li').querySelector('[data-line-action="remove"]').disabled = !input.value && linesAt(entry.dataset.entry).length === 1;
+    const lines = input.closest('[data-lines]');
+    if (lines) setLineTools(lines, lines.dataset.lines);
     if (input.getAttribute('aria-invalid') === 'true') checkAddress(input);
     changed();
+  });
+  list.addEventListener('focusin', event => {
+    const match = /^(.+)\.(?:bullets|items)\.(\d+)$/.exec(event.target.dataset.path ?? '');
+    if (!match) return;
+    line = { target: match[1], index: Number(match[2]) };
+    setLineTools(event.target.closest('[data-lines]'), line.target);
   });
   list.addEventListener('focusout', event => {
     if (event.target.dataset.url) checkAddress(event.target);
@@ -1164,16 +1188,16 @@
   });
   list.addEventListener('keydown', event => {
     const { path } = event.target.dataset;
-    const line = path && /^(.+)\.(?:bullets|items)\.(\d+)$/.exec(path);
-    if (line) lineKeys(event, line[1], Number(line[2]));
+    const match = path && /^(.+)\.(?:bullets|items)\.(\d+)$/.exec(path);
+    if (match) lineKeys(event, match[1], Number(match[2]));
     if (event.key === 'Escape' && !event.isComposing && !event.defaultPrevented && place && event.target.closest('.resume-form')) {
       event.preventDefault();
       openPlace('', { focus: true });
     }
   });
   list.addEventListener('paste', event => {
-    const line = /^(.+)\.(?:bullets|items)\.(\d+)$/.exec(event.target.dataset.path ?? '');
-    if (line) pasteLines(event, line[1], Number(line[2]));
+    const match = /^(.+)\.(?:bullets|items)\.(\d+)$/.exec(event.target.dataset.path ?? '');
+    if (match) pasteLines(event, match[1], Number(match[2]));
   });
   list.addEventListener('click', event => {
     const tool = event.target.closest('[data-line-action], [data-move]');
@@ -1184,9 +1208,8 @@
       moveItem(model[section], index, Number(tool.dataset.move), describe(section, model[section][index]).title || words[section].blank);
       return;
     }
-    const [, target, index] = /^\w+ (.+)\.(?:bullets|items)\.(\d+)$/.exec(tool.dataset.key);
-    if (tool.dataset.lineAction === 'remove') removeLine(target, Number(index));
-    else moveLine(target, Number(index), tool.dataset.lineAction === 'up' ? -1 : 1);
+    if (tool.dataset.lineAction === 'remove') removeLine(line.target, line.index);
+    else moveLine(line.target, line.index, tool.dataset.lineAction === 'up' ? -1 : 1);
   });
   list.addEventListener('compositionstart', () => { composing = true; });
   list.addEventListener('compositionend', () => { composing = false; });
@@ -1208,6 +1231,7 @@
     setLook();
     changed();
   });
+  byId('resume-paper-size').append(make('option', { value: 'a4' }, 'A4'), make('option', { value: 'letter' }, 'Letter'));
   byId('resume-paper-size').addEventListener('change', event => {
     model.options.paper = event.target.value;
     changed();

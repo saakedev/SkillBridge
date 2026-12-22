@@ -65,6 +65,7 @@
     <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12C5 7.5 8.3 5.5 12 5.5s7 2 9.5 6.5c-2.5 4.5-5.8 6.5-9.5 6.5S5 16.5 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></symbol>
     <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M9.5 5.8A9 9 0 0 1 12 5.5c3.7 0 7 2 9.5 6.5a17 17 0 0 1-2.6 3.5M6.2 7.5A15 15 0 0 0 2.5 12c2.5 4.5 5.8 6.5 9.5 6.5 1.6 0 3.1-.4 4.5-1.1M10 10a2.8 2.8 0 0 0 4 4M4 4l16 16"/></symbol>
     <symbol id="i-arrange" viewBox="0 0 24 24"><path d="M11 6h9M11 12h9M11 18h9M5.5 9.5V4.5m-2 2 2-2 2 2M5.5 14.5v5m-2-2 2 2 2-2"/></symbol>
+    <symbol id="i-zoom" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5M8.5 11h5M11 8.5v5"/></symbol>
     <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
     <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.300L19.5 9M19.5 4v5h-5"/></symbol>
     <symbol id="i-link" viewBox="0 0 24 24"><path d="m10 14 4-4M8 11l-2.5 2.5a3.5 3.5 0 0 0 5 5L13 16M16 13l2.5-2.5a3.5 3.5 0 0 0-5-5L11 8"/></symbol>
@@ -281,11 +282,11 @@
             <h2 id="resume-compare-title" tabindex="-1">Compare with a posting</h2>
             <p class="resume-lead">See which words from a job posting are in your résumé and which are not.</p>
             <div class="resume-field" id="resume-job-field" hidden>
-              <label for="resume-job">Job</label>
+              <label for="resume-job">Saved job</label>
               <select id="resume-job"></select>
             </div>
             <div class="resume-field" id="resume-posting-field">
-              <label for="resume-posting">Job posting</label>
+              <label for="resume-posting">Posting text</label>
               <textarea id="resume-posting" rows="7" maxlength="60000" autocomplete="off" spellcheck="false" dir="auto" placeholder="Paste the requirements or the whole posting"></textarea>
             </div>
             <div id="resume-coverage" role="status"></div>
@@ -304,8 +305,8 @@
               <button type="button" class="tab" data-template-name="compact" aria-pressed="false">Compact</button>
               <button type="button" class="tab" data-template-name="classic" aria-pressed="false">Classic</button>
             </div>
-            <select id="resume-paper-size" aria-label="Paper size"><option value="a4">A4</option><option value="letter">US Letter</option></select>
-            <button type="button" class="button quiet" id="resume-zoom" aria-pressed="false">Actual size</button>
+            <select id="resume-paper-size" aria-label="Paper size"></select>
+            <button type="button" class="icon-button" id="resume-zoom" aria-pressed="false" aria-label="Actual size" title="Actual size"><svg class="icon" aria-hidden="true"><use href="#i-zoom"/></svg></button>
           </div>
           <p class="help" id="resume-spill" hidden></p>
           <div class="resume-desk" id="resume-desk" role="region" aria-label="Résumé pages" tabindex="0">

@@ -168,6 +168,8 @@ scenario('entries and sections can be reordered, hidden, removed and brought bac
 
   // Undo puts a removed entry back in its place and keeps later typing.
   await row(page, 'experience:role-2').click();
+  // Leaving a line must not move the buttons under the pointer.
+  await editor(page).locator('.resume-lines textarea').first().focus();
   await page.getByRole('button', { name: 'Remove', exact: true }).click();
   assert.equal(await focused(page), 'row experience:role-1');
   await row(page, 'basics').click();
@@ -345,7 +347,7 @@ scenario('checks lead to the field, and a posting is compared word for word', as
   await tab(page, 'compare').click();
   assert.equal(await page.evaluate(() => location.hash), '#/resume/compare');
   assert.equal(await page.locator('#resume-job-field').isVisible(), false);
-  await page.locator('#resume-posting').fill('We use TypeScript, GraphQL and SQL. You bring accessibility.');
+  await page.getByLabel('Posting text').fill('We use TypeScript, GraphQL and SQL. You bring accessibility.');
   const terms = title => page.locator('.resume-terms', { hasText: title }).last().locator('li').allInnerTexts();
   await page.locator('.resume-terms').first().waitFor();
   assert.deepEqual(await page.locator('.resume-terms').nth(0).locator('li').allInnerTexts(), ['TypeScript', 'SQL']);

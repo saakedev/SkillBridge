@@ -1,11 +1,11 @@
 'use strict';
-// Checks WCAG 2.x contrast for the colour tokens in style.css and portfolio-share.css,
+// Checks WCAG 2.x contrast for the colour tokens in style.css, portfolio-share.css and resume.css,
 // in both the light theme and the dark theme. Run: node contrast.cjs (no browser needed).
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
 
 const read = name => readFileSync(path.join(__dirname, '..', name), 'utf8');
-const css = '\n' + read('style.css') + '\n' + read('portfolio-share.css');
+const css = '\n' + read('style.css') + '\n' + read('portfolio-share.css') + '\n' + read('resume.css');
 
 function block(selector) {
   const tokens = {};
@@ -61,6 +61,7 @@ const pairs = [
   ...['canvas', 'paper', 'sunk', 'soft'].map(bg => ['focus', bg, ui]),
   ['field-rule', 'field', ui], ['field-rule', 'paper', ui],
   ['brand', 'paper', ui], ['brand', 'canvas', ui], ['danger-rule', 'paper', ui], ['signal-rule', 'paper', ui],
+  ...['sheet', 'sheet-mark'].flatMap(bg => ['sheet-ink', 'sheet-muted', 'sheet-accent'].map(fg => [fg, bg, text])),
   ...['series-0', 'series-1', 'series-2', 'series-3', 'series-other'].map(fg => [fg, 'paper', ui]),
 ];
 

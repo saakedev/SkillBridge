@@ -337,7 +337,7 @@
       ? '[' + escapeMarkdown(text) + '](' + url.replace(/\(/g, '%28').replace(/\)/g, '%29') + ')' : escapeMarkdown(text);
     const list = items => items.map(item => '- ' + escapeMarkdown(item)).join('\n');
     const out = [name && '# ' + escapeMarkdown(name), headline && '**' + escapeMarkdown(headline) + '**',
-      contact.map(item => link(item.text, item.url)).join(' · ')];
+      contact.map(item => link(item.text, item.url)).join(' | ')];
     for (const { heading, paragraphs: text, entries, groups, bullets } of sections) {
       out.push('## ' + escapeMarkdown(heading));
       if (text) out.push(...text.map(escapeMarkdown));
@@ -348,7 +348,7 @@
       }
       for (const entry of entries ?? []) {
         out.push('### ' + link(entry.title, entry.url),
-          [entry.detail, entry.dates].filter(Boolean).map(escapeMarkdown).join(' · '), list(entry.bullets));
+          [entry.detail, entry.dates].filter(Boolean).map(escapeMarkdown).join(' | '), list(entry.bullets));
       }
     }
     const text = out.filter(Boolean).join('\n\n');
